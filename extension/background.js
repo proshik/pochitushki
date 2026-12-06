@@ -128,6 +128,27 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       .catch((e) => { log("save handler crashed: " + (e && e.message ? e.message : e)); finish({ ok: false, status: 0, detail: "internal_error:" + (e && e.message ? e.message : String(e)) }); });
     return true;
   }
+  if (message.type === "resetLogin") {
+    getBaseUrl().then(async (baseUrl) => {
+      const origin = normalizeBaseUrl(baseUrl);
+      let hostname;
+      try { hostname = new URL(origin).hostname.replace(/^www\./, ""); } catch (e) { hostname = origin; }
+      let removed = 0;
+      try {
+        const list = await chrome.cookies.getAll({ name: COOKIE_NAME });
+        for (const c of list) {
+          const d = (c.domain || "").replace(/^\./, "").replace(/^www\./, "");
+          if (d !== hostname && !d.endsWith("." + hostname)) continue;
+          const u = (c.secure ? "https://" : "http://") + d + (c.path || "/");
+          try { await chrome.cookies.remove({ url: u, name: COOKIE_NAME }); removed++; } catch (e) { log("remove failed: " + e.message); }
+        }
+        await chrome.cookies.remove({ url: origin + "/", name: COOKIE_NAME }).catch(() => {});
+      } catch (e) { log("cookie cleanup failed: " + (e && e.message ? e.message : e)); }
+      log("resetLogin: removed " + removed + " auth_token cookie(s) for " + hostname);
+      sendSafe(sendResponse, { ok: true, removed });
+    }).catch((e) => sendSafe(sendResponse, { ok: false, detail: "reset:" + (e && e.message ? e.message : e) }));
+    return true;
+  }
   if (message.type === "openLogin") {
     getBaseUrl().then((baseUrl) => {
       const url = normalizeBaseUrl(baseUrl) + "/login";

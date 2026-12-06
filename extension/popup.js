@@ -51,7 +51,7 @@ async function fillCurrentUrl() {
 const FAIL_TEXT = {
   no_url: "Вставьте ссылку.",
   not_logged_in: "Нет входа в Pochitushki на этом origin (куки `auth_token` на " + DEFAULT_BASE_URL + " нет). Войдите кнопкой ниже.",
-  unauthorized: "Сессия истекла (JWT живёт 1 день). Войдите заново кнопкой ниже.",
+  unauthorized: "Сессия истекла (JWT живёт 1 день) — устаревшая кука осталась. Нажми «Сбросить сессию и войти…» — она удалит её и откроет вход.",
   rate_limited: "Слишком много сохранений — подождите.",
   network_error: "Сервер недоступен по адресу из настроек.",
 };
@@ -65,7 +65,12 @@ function resultMessage(result) {
 
 async function openLogin() {
   try {
+    /* Сначала вычистить устаревшие auth_token-куки этого origin'а, затем открыть /login. */
+    const reset = await chrome.runtime.sendMessage({ type: "resetLogin" });
+    console.log("[pochitushki] resetLogin -> " + JSON.stringify(reset));
     await chrome.runtime.sendMessage({ type: "openLogin" });
+    setStatus("ok", "Сбросил сессию, открываю страницу входа…");
+    setTimeout(() => clearStatus(), 2500);
   } catch (e) {
     setStatus("err", "Не удалось открыть страницу входа: " + (e && e.message ? e.message : e));
   }
