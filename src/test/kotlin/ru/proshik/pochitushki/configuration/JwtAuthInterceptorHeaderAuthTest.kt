@@ -41,7 +41,7 @@ class JwtAuthInterceptorHeaderAuthTest : BaseIntegrationTest() {
         jdbcTemplate.execute("DELETE FROM users")
     }
 
-    private fun get(path: String): Int =
+    private fun status(path: String): Int =
         mockMvc.perform(get(path)).andReturn().response.status
 
     @Test
@@ -64,7 +64,7 @@ class JwtAuthInterceptorHeaderAuthTest : BaseIntegrationTest() {
 
     @Test
     fun `no token at all is still 401`() {
-        assertEquals(401, get("/api/v1/posts/fragment?type=unread&offset=0"))
+        assertEquals(401, status("/api/v1/posts/fragment?type=unread&offset=0"))
     }
 
     @Test
