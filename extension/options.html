@@ -8,11 +8,11 @@
   <body>
     <header class="topbar">
       <span class="logo">Pochitushki</span>
-      <span class="tag">настройки</span>
+      <span class="tag" id="originTag">настройки</span>
     </header>
 
     <label class="field">
-      <span class="field-label">Адрес приложения</span>
+      <span class="field-label" id="addressLabel">Адрес приложения</span>
       <input id="baseUrl" type="text" placeholder="https://pochitushki.proshik.com" />
     </label>
 
@@ -21,12 +21,9 @@
     <button id="saveSettings" class="primary">Сохранить настройки</button>
     <button id="loginBtn" class="secondary">Сбросить сессию и войти…</button>
 
-    <p class="hint">
-      Сохранение по клику на иконку идёт на <code>/api/v1/posts</code> этого адреса с cookie
-      <code>auth_token</code> (или заголовком <code>X-Auth-Token</code>) — той же сессией, что и
-      веб-приложение. Кнопка входа удаляет устаревшую куку и открывает вход через Telegram.
-    </p>
+    <p class="hint" id="hintOptions"></p>
 
+    <script src="i18n.js"></script>
     <script src="options.js"></script>
   </body>
 </html>

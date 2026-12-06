@@ -1,21 +1,26 @@
 /* Pochitushki — Chrome extension background service worker.
  *
- * Click the toolbar icon → the CURRENT page is saved immediately (no popup).
- * If there is no valid session, a small popup window offers to log in; it closes
- * itself once the auth cookie lands.
+ * Click the toolbar icon → the CURRENT page is saved immediately. Feedback: badge on
+ * the icon (✓ green / ! red / 🔑) + system notification. If there is no valid session,
+ * a small popup window offers to log in and closes itself once the auth cookie lands.
  *
- * Auth model (mirrors the web app): the app authenticates via an `auth_token`
- * cookie (HttpOnly, Secure, SameSite=Lax) JWT guarded by JwtAuthInterceptor.
- * The extension reads that cookie via the `cookies` API and sends it BOTH as a
- * `Cookie` header and as `X-Auth-Token`: Chromium service-worker cross-origin
- * fetch does not guarantee delivery of a hand-set Cookie header, and the server
- * (v0.5.2+) accepts the header fallback. The extension has no login of its own —
- * it reuses the web session on the app origin (1-day JWT).
+ * Auth model (mirrors the web app): the app authenticates via an `auth_token` cookie
+ * (HttpOnly, Secure, SameSite=Lax) JWT guarded by JwtAuthInterceptor. The extension
+ * reads that cookie via the `cookies` API and sends it BOTH as a `Cookie` header and
+ * as `X-Auth-Token`: Chromium service-worker cross-origin fetch does not guarantee
+ * delivery of a hand-set Cookie header, and the server (v0.5.2+) accepts the header
+ * fallback. The extension has no login of its own — it reuses the web session on the
+ * app origin (1-day JWT).
+ *
+ * Profile settings (GET /api/v1/profile/settings, v0.5.3+) are fetched after saves and
+ * after login; `languageCode` (ru/en) drives the extension UI and notifications.
  *
  * The server's CsrfOriginFilter trusts extension-scheme origins like same-origin
- * (v0.5.1+). Extension service-worker requests to hosts covered by
- * host_permissions are exempt from CORS in Chromium.
+ * (v0.5.1+). Extension service-worker requests to hosts covered by host_permissions
+ * are exempt from CORS in Chromium.
  */
+
+importScripts("i18n.js");
 
 const DEFAULT_BASE_URL = "https://pochitushki.proshik.com";
 const COOKIE_NAME = "auth_token";
@@ -86,28 +91,65 @@ async function saveUrl(url, baseUrl) {
   return { ok: false, status: response.status, detail: "http:" + response.status, origin };
 }
 
-const STATUS_TEXT = {
-  not_logged_in: "Нет входа в Pochitushki",
-  unauthorized: "Сессия истекла (JWT живёт 1 день)",
-  rate_limited: "Слишком много сохранений, подождите",
-  network_error: "Нет сети до приложения — проверьте адрес в настройках расширения",
-};
-
 async function describe(result) {
-  if (result.ok) return { title: "Сохранено в Pochitushki", message: "Ссылка добавлена в «Новое»." };
+  const lang = await uiLang();
+  if (result.ok) return { title: t(lang, "savedTitle"), message: t(lang, "savedMsg") };
   const base = normalizeBaseUrl(await getBaseUrl());
   const key = result.detail && STATUS_TEXT[result.detail] ? result.detail : "network_error";
   if (key === "not_logged_in" || key === "unauthorized")
-    return { title: "Нет входа в Pochitushki", message: "Куки `auth_token` нет на " + base + " (или она устарела)." };
-  if (key === "rate_limited") return { title: "Подождите", message: STATUS_TEXT[key] };
-  return { title: "Не удалось сохранить", message: STATUS_TEXT.network_error + " (HTTP " + result.status + ")" };
+    return { title: t(lang, "noSessionTitle"), message: t(lang, "noSessionMsg") + " (" + base + ")" };
+  if (key === "rate_limited") return { title: t(lang, "rateLimited"), message: t(lang, "rateLimited") };
+  return { title: t(lang, "failed").replace(/: $/, "") + " (HTTP " + result.status + ")", message: t(lang, "networkError") };
 }
+
+const STATUS_TEXT = {
+  not_logged_in: "not_logged_in",
+  unauthorized: "unauthorized",
+  rate_limited: "rate_limited",
+  network_error: "network_error",
+};
 
 function notify(d) {
   try {
     if (chrome.notifications && chrome.notifications.create)
       chrome.notifications.create("pochitushki-save-" + Date.now(), { type: "basic", iconUrl: "icons/icon-128.png", title: d.title, message: d.message }, () => {});
   } catch (e) { log("notification failed: " + (e && e.message ? e.message : e)); }
+}
+
+/* ── Feedback badge on the toolbar icon ── */
+let badgeTimer = null;
+function badge(text, color, seconds, title) {
+  try {
+    chrome.action.setBadgeText({ text });
+    chrome.action.setBadgeBackgroundColor({ color });
+    chrome.action.setTitle({ title: title || "Pochitushki" });
+    if (badgeTimer) clearTimeout(badgeTimer);
+    badgeTimer = setTimeout(() => { try { chrome.action.setBadgeText({ text: "" }); } catch (e) {} }, seconds * 1000);
+  } catch (e) { log("badge failed: " + (e && e.message ? e.message : e)); }
+}
+
+/* ── Profile settings: languageCode (ru/en) for the UI ── */
+async function fetchProfileSettings() {
+  const baseUrl = await getBaseUrl();
+  const token = await readAuthToken(baseUrl);
+  if (!token) return null;
+  try {
+    const resp = await fetch(normalizeBaseUrl(baseUrl) + "/api/v1/profile/settings", {
+      headers: { Cookie: COOKIE_NAME + "=" + token, "X-Auth-Token": token },
+      credentials: "omit",
+    });
+    log("GET profile/settings status=" + resp.status);
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    const lang = data.languageCode === "en" ? "en" : (data.languageCode === "ru" ? "ru" : null);
+    if (lang) await chrome.storage.local.set({ lang });
+    await chrome.storage.local.set({ profile: data, profileAt: Date.now() });
+    log("profile settings cached: " + JSON.stringify(data));
+    return data;
+  } catch (e) {
+    log("profile settings failed: " + (e && e.message ? e.message : e));
+    return null;
+  }
 }
 
 /* ── Login-offer window (opened when a save hits «no session») ── */
@@ -140,6 +182,7 @@ chrome.cookies.onChanged.addListener((change) => {
     if (d === host || d.endsWith("." + host)) {
       log("fresh auth_token detected → closing login offer");
       if (offerWindowId != null) chrome.windows.remove(offerWindowId).catch(() => {}).finally(() => { offerWindowId = null; });
+      fetchProfileSettings();
     }
   }).catch(() => {});
 });
@@ -147,18 +190,28 @@ chrome.cookies.onChanged.addListener((change) => {
 /* Единый сценарий сохранения для иконки, контекстного меню и шортката. */
 async function saveAndReport(url, source) {
   const baseUrl = await getBaseUrl();
+  const lang = await uiLang();
   if (!url || !/^https?:\/\//i.test(url)) {
-    notify({ title: "Не сохранено", message: "На этой странице ссылку сохранить нельзя (не http/https)." });
+    badge("!", "#c0392b", 6, t(lang, "cannotSave"));
+    notify({ title: "Pochitushki", message: t(lang, "cannotSave") });
     return;
   }
   const result = await saveUrl(url, baseUrl);
   log(source + " save -> " + JSON.stringify(result));
   const needLogin = !result.ok && (result.detail === "not_logged_in" || result.detail === "unauthorized");
   if (needLogin) {
+    badge("🔑", "#c0392b", 8, await describe({ ok: false, status: 401, detail: "not_logged_in" }).then((d) => d.title));
     await openLoginOffer(); // «сразу попап, предлагающий залогиниться»
     return;
   }
-  notify(await describe(result));
+  const d = await describe(result);
+  if (result.ok) {
+    badge("✓", "#1d8a4e", 4, d.title);
+    fetchProfileSettings(); // фоном подтянуть язык/настройки профиля
+  } else {
+    badge("!", "#c0392b", 6, d.title);
+  }
+  notify(d);
 }
 
 /* Клик по иконке = мгновенно сохранить текущую страницу. */
@@ -204,9 +257,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     getBaseUrl()
       .then(async (baseUrl) => {
         const token = await readAuthToken(baseUrl);
-        sendSafe(sendResponse, { loggedIn: !!token, baseUrl: normalizeBaseUrl(baseUrl) });
+        sendSafe(sendResponse, { loggedIn: !!token, baseUrl: normalizeBaseUrl(baseUrl), lang: await uiLang() });
       })
-      .catch(() => sendSafe(sendResponse, { loggedIn: false, baseUrl: DEFAULT_BASE_URL }));
+      .catch(() => sendSafe(sendResponse, { loggedIn: false, baseUrl: DEFAULT_BASE_URL, lang: "ru" }));
+    return true;
+  }
+  if (message.type === "refreshProfile") {
+    fetchProfileSettings()
+      .then((data) => sendSafe(sendResponse, { ok: !!data, lang: data && data.languageCode }))
+      .catch(() => sendSafe(sendResponse, { ok: false }));
     return true;
   }
   if (message.type === "resetLogin") {
@@ -235,7 +294,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       log("open login (user action): " + url);
       try { if (chrome.tabs && chrome.tabs.create) chrome.tabs.create({ url }); } catch (e) { log("tabs.create failed: " + (e && e.message ? e.message : e)); }
     });
-    doneSafe(sendResponse, { ok: true });
+    sendSafe(sendResponse, { ok: true });
     return false;
   }
   if (message.type === "getBaseUrl") {
@@ -244,9 +303,5 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
   return false;
 });
-
-function doneSafe(sendResponse, value) {
-  try { sendResponse(value); } catch (e) { log("sendResponse failed: " + (e && e.message ? e.message : e)); }
-}
 
 chrome.runtime.onStartup.addListener(() => {});

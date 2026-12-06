@@ -16,12 +16,9 @@
     <button id="loginBtn" class="primary">Сбросить сессию и войти…</button>
     <button id="optionsBtn" class="secondary">Открыть настройки</button>
 
-    <p class="hint">
-      Сохранение работает через вход в веб-приложение: расширение берёт cookie
-      <code>auth_token</code> с адреса из настроек. Кнопка выше удалит устаревшую куку,
-      откроет вход через Telegram, а окно закроется само.
-    </p>
+    <p class="hint" id="hintLogin"></p>
 
+    <script src="i18n.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>
