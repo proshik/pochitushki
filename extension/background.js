@@ -57,9 +57,15 @@ async function readAuthToken(baseUrl) {
 
 /** Save a url. Returns {ok, status, detail} quickly; notification is fire-and-forget. */
 async function saveUrl(url, baseUrl) {
+  const origin = normalizeBaseUrl(baseUrl);
   const token = await readAuthToken(baseUrl);
-  if (!token) return { ok: false, status: 0, detail: "not_logged_in" };
-  const endpoint = normalizeBaseUrl(baseUrl) + API_PATH;
+  if (!token) {
+    log("no cookie for " + origin + " → not_logged_in");
+    return { ok: false, status: 0, detail: "not_logged_in", origin };
+  }
+  log("cookie len=" + token.length + " prefix=" + token.slice(0, 6) + "… for " + origin);
+  const endpoint = origin + API_PATH;
+  log("POST " + endpoint);
   let response;
   try {
     response = await fetch(endpoint, {
@@ -68,14 +74,15 @@ async function saveUrl(url, baseUrl) {
       body: "url=" + encodeURIComponent(url) + "&view=list",
       credentials: "omit",
     });
+    log("POST response status=" + response.status);
   } catch (e) {
     log("network error: " + (e && e.message ? e.message : e));
-    return { ok: false, status: 0, detail: "network:" + (e && e.message ? e.message : String(e)) };
+    return { ok: false, status: 0, detail: "network:" + (e && e.message ? e.message : String(e)), origin };
   }
-  if (response.ok) return { ok: true, status: response.status, detail: "saved" };
-  if (response.status === 401 || response.status === 403) return { ok: false, status: response.status, detail: "unauthorized" };
-  if (response.status === 429) return { ok: false, status: response.status, detail: "rate_limited" };
-  return { ok: false, status: response.status, detail: "http:" + response.status };
+  if (response.ok) return { ok: true, status: response.status, detail: "saved", origin };
+  if (response.status === 401 || response.status === 403) return { ok: false, status: response.status, detail: "unauthorized", origin };
+  if (response.status === 429) return { ok: false, status: response.status, detail: "rate_limited", origin };
+  return { ok: false, status: response.status, detail: "http:" + response.status, origin };
 }
 
 const STATUS_TEXT = {

@@ -98,7 +98,11 @@ async function saveCurrent() {
     clearTimeout(timer);
     const needLogin = result && !result.ok && (result.detail === "not_logged_in" || result.detail === "unauthorized");
     if (loginBtn) loginBtn.hidden = !needLogin;
-    setStatus(result && result.ok ? "ok" : "err", resultMessage(result));
+    if (result && result.ok) { setStatus("ok", "Сохранено в «Новое»."); }
+    else {
+      const r = result || { ok: false, status: 0, detail: "no_response" };
+      setStatus("err", "Не удалось: " + JSON.stringify(r) + (r.origin ? " @ " + r.origin : ""));
+    }
   } catch (e) {
     if (settled) return;
     settled = true;
@@ -115,6 +119,7 @@ async function saveCurrent() {
 document.addEventListener("DOMContentLoaded", async () => {
   await loadSettings();
   await fillCurrentUrl();
+  try { document.getElementById('origin').textContent = 'Сервер: ' + baseUrl; } catch (e) {}
 
   saveBtn.addEventListener("click", saveCurrent);
   if (loginBtn) loginBtn.addEventListener("click", () => { openLogin(); setStatus("ok", "Открываю страницу входа…"); loginBtn.hidden = true; });
