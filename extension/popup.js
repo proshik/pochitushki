@@ -7,6 +7,7 @@ const $ = (id) => document.getElementById(id);
 const urlInput = $("url");
 const baseUrlInput = $("baseUrl");
 const saveBtn = $("save");
+const loginBtn = $("loginBtn");
 const saveSettingsBtn = $("saveSettings");
 const statusEl = $("status");
 
@@ -25,7 +26,7 @@ function clearStatus() {
 }
 
 async function loadSettings() {
-  const stored = await chrome.storage.sync.get("baseUrl");
+  const stored = await chrome.storage.sync.get("baseUrl").catch(() => ({ baseUrl: DEFAULT_BASE_URL }));
   baseUrl = (stored.baseUrl || "").trim() || DEFAULT_BASE_URL;
   baseUrlInput.value = baseUrl;
 }
@@ -49,11 +50,26 @@ async function fillCurrentUrl() {
 
 const FAIL_TEXT = {
   no_url: "Вставьте ссылку.",
-  not_logged_in: "Нет входа в Pochitushki. Открываю страницу входа…",
-  unauthorized: "Сессия истекла — открывю страницу входа заново.",
+  not_logged_in: "Нет входа в Pochitushki на этом origin (куки `auth_token` на " + DEFAULT_BASE_URL + " нет). Войдите кнопкой ниже.",
+  unauthorized: "Сессия истекла (JWT живёт 1 день). Войдите заново кнопкой ниже.",
   rate_limited: "Слишком много сохранений — подождите.",
   network_error: "Сервер недоступен по адресу из настроек.",
 };
+
+function resultMessage(result) {
+  if (result && result.ok) return "Сохранено в «Новое».";
+  if (result && result.detail && FAIL_TEXT[result.detail]) return FAIL_TEXT[result.detail];
+  if (result && result.status) return "Не удалось сохранить (HTTP " + result.status + ").";
+  return "Не удалось сохранить.";
+}
+
+async function openLogin() {
+  try {
+    await chrome.runtime.sendMessage({ type: "openLogin" });
+  } catch (e) {
+    setStatus("err", "Не удалось открыть страницу входа: " + (e && e.message ? e.message : e));
+  }
+}
 
 async function saveCurrent() {
   const url = urlInput.value.trim();
@@ -61,20 +77,18 @@ async function saveCurrent() {
   if (!/^https?:\/\//i.test(url)) { setStatus("err", "Ссылка должна начинаться с http(s)://."); return; }
 
   clearStatus();
-  const startedAt = Date.now();
   saveBtn.disabled = true;
+  loginBtn.hidden = true;
   const prevText = saveBtn.textContent;
   saveBtn.textContent = "Сохраняю…";
 
-  /* Жёсткий таймаут: если фоновый скрипт не ответил (не перезагружено расширение,
-     service worker убит, старый background) — не висим на кнопке навсегда. */
   let settled = false;
   const timer = setTimeout(() => {
     if (settled) return;
     settled = true;
     saveBtn.disabled = false;
     saveBtn.textContent = prevText;
-    setStatus("err", "Нет ответа от фонового скрипта за 15 с: перезагрузите расширение (chrome://extensions → Перезагрузить) и убедитесь, что открыт именно этот popup.");
+    setStatus("err", "Нет ответа от фонового скрипта за 15 с: перезагрузите расширение (chrome://extensions → Перезагрузить).");
   }, SAVE_TIMEOUT_MS);
 
   try {
@@ -82,18 +96,15 @@ async function saveCurrent() {
     if (settled) return;
     settled = true;
     clearTimeout(timer);
-    const ok = result && result.ok;
-    let msg = ok ? "Сохранено в «Новое»." : (result && result.detail && FAIL_TEXT[result.detail]) || "Не удалось сохранить.";
-    if (!ok && result && result.status) msg += " (HTTP " + result.status + ")";
-    setStatus(ok ? "ok" : "err", msg);
+    const needLogin = result && !result.ok && (result.detail === "not_logged_in" || result.detail === "unauthorized");
+    if (loginBtn) loginBtn.hidden = !needLogin;
+    setStatus(result && result.ok ? "ok" : "err", resultMessage(result));
   } catch (e) {
     if (settled) return;
     settled = true;
     clearTimeout(timer);
-    saveBtn.disabled = false;
-    saveBtn.textContent = prevText;
     const lastErr = chrome.runtime.lastError ? chrome.runtime.lastError.message : "";
-    setStatus("err", "Не удалось связаться с фоновым скриптом." + (lastErr ? " (" + lastErr + ")" : "") + " Перезагрузите расширение.");
+    setStatus("err", "Не удалось связаться с фоновым скриптом." + (lastErr ? " (" + lastErr + ")" : "") + " Перезагрузите расширение (chrome://extensions → Перезагрузить).");
   } finally {
     if (!settled) return;
     saveBtn.disabled = false;
@@ -106,8 +117,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   await fillCurrentUrl();
 
   saveBtn.addEventListener("click", saveCurrent);
-  urlInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") saveCurrent();
-  });
+  if (loginBtn) loginBtn.addEventListener("click", () => { openLogin(); setStatus("ok", "Открываю страницу входа…"); loginBtn.hidden = true; });
+  urlInput.addEventListener("keydown", (e) => { if (e.key === "Enter") saveCurrent(); });
   saveSettingsBtn.addEventListener("click", persistSettings);
 });
