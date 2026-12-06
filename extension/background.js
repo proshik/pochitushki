@@ -47,7 +47,11 @@ async function readAuthToken(baseUrl) {
   try {
     if (!chrome.cookies || !chrome.cookies.get) { log("cookies API unavailable (permissions?)"); return null; }
     const cookie = await chrome.cookies.get({ url: origin, name: COOKIE_NAME });
-    log(cookie ? "cookie found for " + origin : "cookie missing on " + origin);
+    const exp = cookie && cookie.expirationDate ? new Date(cookie.expirationDate * 1000).toISOString().slice(0, 19) + "Z" : "session(no max-age)";
+    const expiresIn = cookie && cookie.expirationDate ? Math.round((cookie.expirationDate * 1000 - Date.now()) / 60000) : "n/a";
+    log(cookie
+      ? "cookie found for " + origin + " len=" + cookie.value.length + " prefix=" + cookie.value.slice(0, 6) + "… exp=" + exp + " min_left=" + expiresIn
+      : "cookie missing on " + origin);
     return cookie ? cookie.value : null;
   } catch (e) {
     log("cookie read failed: " + (e && e.message ? e.message : e));
@@ -88,7 +92,7 @@ async function saveUrl(url, baseUrl) {
 const STATUS_TEXT = {
   saved: "Сохранено",
   not_logged_in: "Нет входа в Pochitushki на этом origin",
-  unauthorized: "Сессия истекла (JWT живёт 1 день) — войдите заново",
+  unauthorized: "Сессия истекла (JWT живёт 1 день) — кука `auth_token` на этом origin устарела: удалите её в chrome://settings/siteData (pochitushki.proshik.com) и войдите на https://pochitushki.proshik.com/login",
   rate_limited: "Слишком много сохранений, подождите",
   network_error: "Нет сети до приложения — проверьте адрес в настройках",
 };
