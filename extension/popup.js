@@ -1,6 +1,7 @@
 /* Popup UI for the Pochitushki extension. */
 
-const DEFAULT_BASE_URL = "http://localhost:8080";
+const DEFAULT_BASE_URL = "https://pochitushki.proshik.com";
+const SAVE_TIMEOUT_MS = 15000;
 
 const $ = (id) => document.getElementById(id);
 const urlInput = $("url");
@@ -18,8 +19,9 @@ function setStatus(kind, text) {
 }
 
 function clearStatus() {
-  statusEl.hidden = true;
   statusEl.textContent = "";
+  statusEl.className = "status";
+  statusEl.hidden = true;
 }
 
 async function loadSettings() {
@@ -36,44 +38,66 @@ async function persistSettings() {
   setTimeout(() => clearStatus(), 1600);
 }
 
-/* Fill the URL box with the current tab's URL. */
 async function fillCurrentUrl() {
   try {
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-    if (tab && tab.url && tab.url.startsWith("http")) {
-      urlInput.value = tab.url;
-    }
+    if (tab && tab.url && tab.url.startsWith("http")) urlInput.value = tab.url;
   } catch (e) {
     console.warn("[pochitushki] tab query failed:", e);
   }
 }
 
-/* Ask the background script to save. It owns cookies/host permissions. */
+const FAIL_TEXT = {
+  no_url: "Вставьте ссылку.",
+  not_logged_in: "Нет входа в Pochitushki. Открываю страницу входа…",
+  unauthorized: "Сессия истекла — открывю страницу входа заново.",
+  rate_limited: "Слишком много сохранений — подождите.",
+  network_error: "Сервер недоступен по адресу из настроек.",
+};
+
 async function saveCurrent() {
   const url = urlInput.value.trim();
-  if (!url) {
-    setStatus("err", "Вставьте ссылку.");
-    return;
-  }
-  if (!/^https?:\/\//i.test(url)) {
-    setStatus("err", "Ссылка должна начинаться с http(s)://.");
-    return;
-  }
+  if (!url) { setStatus("err", "Вставьте ссылку."); return; }
+  if (!/^https?:\/\//i.test(url)) { setStatus("err", "Ссылка должна начинаться с http(s)://."); return; }
+
   clearStatus();
+  const startedAt = Date.now();
   saveBtn.disabled = true;
+  const prevText = saveBtn.textContent;
   saveBtn.textContent = "Сохраняю…";
+
+  /* Жёсткий таймаут: если фоновый скрипт не ответил (не перезагружено расширение,
+     service worker убит, старый background) — не висим на кнопке навсегда. */
+  let settled = false;
+  const timer = setTimeout(() => {
+    if (settled) return;
+    settled = true;
+    saveBtn.disabled = false;
+    saveBtn.textContent = prevText;
+    setStatus("err", "Нет ответа от фонового скрипта за 15 с: перезагрузите расширение (chrome://extensions → Перезагрузить) и убедитесь, что открыт именно этот popup.");
+  }, SAVE_TIMEOUT_MS);
+
   try {
     const result = await chrome.runtime.sendMessage({ type: "save", url });
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
     const ok = result && result.ok;
-    setStatus(ok ? "ok" : "err", ok ? "Сохранено в «Новое»." : "Не удалось сохранить.");
-    if (!ok && result && (result.detail === "not_logged_in" || result.detail === "unauthorized")) {
-      /* Background already opened the login page; nothing to do here. */
-    }
+    let msg = ok ? "Сохранено в «Новое»." : (result && result.detail && FAIL_TEXT[result.detail]) || "Не удалось сохранить.";
+    if (!ok && result && result.status) msg += " (HTTP " + result.status + ")";
+    setStatus(ok ? "ok" : "err", msg);
   } catch (e) {
-    setStatus("err", "Не удалось связаться с фоновым скриптом.");
-  } finally {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
     saveBtn.disabled = false;
-    saveBtn.textContent = "Сохранить в «Новое»";
+    saveBtn.textContent = prevText;
+    const lastErr = chrome.runtime.lastError ? chrome.runtime.lastError.message : "";
+    setStatus("err", "Не удалось связаться с фоновым скриптом." + (lastErr ? " (" + lastErr + ")" : "") + " Перезагрузите расширение.");
+  } finally {
+    if (!settled) return;
+    saveBtn.disabled = false;
+    saveBtn.textContent = prevText;
   }
 }
 
