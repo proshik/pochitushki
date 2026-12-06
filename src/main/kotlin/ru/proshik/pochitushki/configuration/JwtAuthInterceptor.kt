@@ -27,7 +27,14 @@ class JwtAuthInterceptor(
         response: HttpServletResponse,
         handler: Any,
     ): Boolean {
+        // Cookie first (the web client), then the `X-Auth-Token` header. The header exists for
+        // non-browser API clients that cannot rely on ambient cookies: the Chrome extension
+        // fetches cross-origin from a service worker, where a hand-set `Cookie` header is not
+        // guaranteed to survive. A custom header is always delivered. Web pages cannot set
+        // arbitrary request headers cross-origin without CORS approval, so this adds no
+        // cross-site surface beyond what the cookie already allows.
         val token = request.cookies?.firstOrNull { it.name == "auth_token" }?.value
+            ?: request.getHeader("X-Auth-Token")?.takeIf { it.isNotBlank() }
         val tokenInfo = token?.let { jwtService.parseToken(it) }
 
         if (tokenInfo == null) {

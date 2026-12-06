@@ -74,7 +74,11 @@ async function saveUrl(url, baseUrl) {
   try {
     response = await fetch(endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded", Cookie: COOKIE_NAME + "=" + token },
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Cookie: COOKIE_NAME + "=" + token,
+        "X-Auth-Token": token,
+      },
       body: "url=" + encodeURIComponent(url) + "&view=list",
       credentials: "omit",
     });
