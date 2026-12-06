@@ -22,7 +22,6 @@ import ru.proshik.pochitushki.BaseIntegrationTest
 class JwtAuthInterceptorHeaderAuthTest : BaseIntegrationTest() {
 
     @Autowired private lateinit var mockMvc: MockMvc
-    @Autowired private lateinit var jwtService: ru.proshik.pochitushki.service.JwtService
     @Autowired private lateinit var jdbcTemplate: JdbcTemplate
 
     private var userId = 0L
