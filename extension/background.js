@@ -145,15 +145,25 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 });
 
 /* ── Message from popup ── */
+function sendSafe(sendResponse, value) {
+  try { sendResponse(value); } catch (e) { log("sendResponse failed: " + e.message); }
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === "save") {
     getBaseUrl()
       .then((baseUrl) => handleSave(message.url, baseUrl, "pochitushki-popup"))
-      .then((r) => { try { sendResponse(r); } catch (e) { log("sendResponse failed: " + e.message); } });
+      .then((r) => sendSafe(sendResponse, r))
+      .catch((e) => {
+        log("save handler crashed: " + (e && e.message ? e.message : e));
+        sendSafe(sendResponse, { ok: false, status: 0, detail: "internal_error:" + (e && e.message ? e.message : String(e)) });
+      });
     return true; // async response
   }
   if (message.type === "getBaseUrl") {
-    getBaseUrl().then((baseUrl) => { try { sendResponse({ baseUrl }); } catch (e) { log("sendResponse(baseUrl) failed"); } });
+    getBaseUrl()
+      .then((baseUrl) => sendSafe(sendResponse, { baseUrl }))
+      .catch((e) => { log("getBaseUrl crashed: " + e.message); sendSafe(sendResponse, { baseUrl: DEFAULT_BASE_URL }); });
     return true;
   }
   return false;
