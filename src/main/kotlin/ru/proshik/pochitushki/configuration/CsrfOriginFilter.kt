@@ -46,11 +46,22 @@ class CsrfOriginFilter : OncePerRequestFilter() {
         if (request.method in SAFE_METHODS) return false
 
         request.getHeader(ORIGIN)?.let { origin ->
+            // A first-party browser-extension client (the Pochitushki Chrome extension) talks to
+            // the API with Origin set to the extension origin (chrome-extension://…). A web page
+            // cannot forge that header, so it is not the cross-site threat this filter guards
+            // against; treat it as trusted, same as same-origin.
+            if (isExtensionOrigin(origin)) return false
             return !origin.equals(expectedOrigin(request), ignoreCase = true)
         }
 
         // No Origin (older browsers on same-origin POSTs): fall back to the fetch metadata.
         return request.getHeader(SEC_FETCH_SITE)?.let { it !in SAME_SITE_VALUES } ?: false
+    }
+
+    /** `chrome-extension://`, `moz-extension://`, etc. — first-party extension clients. */
+    private fun isExtensionOrigin(origin: String): Boolean {
+        val scheme = origin.substringBefore("://").lowercase()
+        return scheme in EXTENSION_SCHEMES
     }
 
     /**
@@ -70,5 +81,7 @@ class CsrfOriginFilter : OncePerRequestFilter() {
         private const val SEC_FETCH_SITE = "Sec-Fetch-Site"
         private val SAFE_METHODS = setOf("GET", "HEAD", "OPTIONS", "TRACE")
         private val SAME_SITE_VALUES = setOf("same-origin", "none")
+        private val EXTENSION_SCHEMES =
+            setOf("chrome-extension", "moz-extension", "safari-web-extension", "edge-extension")
     }
 }

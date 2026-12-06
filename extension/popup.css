@@ -1,0 +1,104 @@
+:root {
+  --bg: #f6f6f9;
+  --card: #ffffff;
+  --text: #1c1c24;
+  --muted: #6b6b7e;
+  --line: #e4e4ec;
+  --accent: #2f6fed;
+  --accent-dark: #2458c7;
+  --error: #c0392b;
+  --ok: #1d8a4e;
+  --radius: 8px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  width: 320px;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg);
+}
+
+.topbar {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 12px 14px 8px;
+}
+.logo { font-weight: 700; letter-spacing: 0.2px; }
+.tag { color: var(--muted); font-size: 12px; }
+
+.field { display: block; padding: 6px 14px; }
+.field-label {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  margin-bottom: 4px;
+}
+
+input[type="text"] {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 13px;
+  color: var(--text);
+  background: var(--card);
+}
+input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+.status {
+  margin: 4px 14px 0;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.status.ok { background: #e6f6ec; color: var(--ok); }
+.status.err { background: #fdecea; color: var(--error); }
+.status.pending { background: #eef3fc; color: var(--accent-dark); }
+
+button {
+  cursor: pointer;
+  border: 0;
+  border-radius: var(--radius);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 9px 14px;
+  margin: 0 14px 10px;
+}
+.primary {
+  background: var(--accent);
+  color: #fff;
+}
+.primary:hover { background: var(--accent-dark); }
+.primary:disabled { opacity: 0.55; cursor: wait; }
+.secondary {
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--line) !important;
+}
+.secondary:hover { background: var(--line); }
+
+.settings { padding: 4px 14px 12px; }
+summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.hint {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+  margin: 8px 0 0;
+}
+.hint code {
+  background: var(--line);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 11px;
+}
