@@ -2,38 +2,25 @@
 <html lang="ru">
   <head>
     <meta charset="utf-8" />
-    <title>Pochitushki</title>
+    <title>Вход в Pochitushki</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
     <header class="topbar">
       <span class="logo">Pochitushki</span>
-      <span class="tag">сохранить на потом</span>
+      <span class="tag" id="originTag"></span>
     </header>
 
-    <label class="field">
-      <span class="field-label">Ссылка</span>
-      <input id="url" type="text" placeholder="https://…" autofocus />
-    </label>
-
-    <div id="origin" class="origin"></div>
     <div id="status" class="status" hidden></div>
-    <button id="loginBtn" class="secondary" hidden>Сбросить сессию и войти…</button>
 
-    <button id="save" class="primary">Сохранить в «Новое»</button>
+    <button id="loginBtn" class="primary">Сбросить сессию и войти…</button>
+    <button id="optionsBtn" class="secondary">Открыть настройки</button>
 
-    <details class="settings">
-      <summary>Настройки</summary>
-      <label class="field">
-        <span class="field-label">Адрес приложения</span>
-        <input id="baseUrl" type="text" placeholder="http://localhost:8080" />
-      </label>
-      <button id="saveSettings" class="secondary">Сохранить настройки</button>
-      <p class="hint">
-        Нужен вход в веб-приложение: расширение берёт cookie <code>auth_token</code> с этого
-        адреса. Кнопка «Сбросить сессию и войти…» сама удаляет устаревшую куку и открывает вход.
-      </p>
-    </details>
+    <p class="hint">
+      Сохранение работает через вход в веб-приложение: расширение берёт cookie
+      <code>auth_token</code> с адреса из настроек. Кнопка выше удалит устаревшую куку,
+      откроет вход через Telegram, а окно закроется само.
+    </p>
 
     <script src="popup.js"></script>
   </body>

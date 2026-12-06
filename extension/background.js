@@ -1,30 +1,33 @@
 /* Pochitushki — Chrome extension background service worker.
  *
- * Auth model (mirrors the web app): the app authenticates via an `auth_token`
- * cookie (HttpOnly, Secure, SameSite=Lax) JWT; POST /api/v1/posts is guarded by
- * JwtAuthInterceptor. A page's own JS cannot read the cookie, but the extension
- * can via the `cookies` API — the background reads it for the configured app
- * origin and attaches it as a Cookie header.
+ * Click the toolbar icon → the CURRENT page is saved immediately (no popup).
+ * If there is no valid session, a small popup window offers to log in; it closes
+ * itself once the auth cookie lands.
  *
- * The extension has NO login of its own; it reuses the web session on the app's
- * origin. If there is no auth_token cookie there (never logged in on that
- * origin, logged in on the .ru redirect instead of .com, the 1-day JWT expired,
- * a different Chrome profile), save fails with not_logged_in and the popup
- * shows an explicit «Войти…» button — it never opens /login on its own.
+ * Auth model (mirrors the web app): the app authenticates via an `auth_token`
+ * cookie (HttpOnly, Secure, SameSite=Lax) JWT guarded by JwtAuthInterceptor.
+ * The extension reads that cookie via the `cookies` API and sends it BOTH as a
+ * `Cookie` header and as `X-Auth-Token`: Chromium service-worker cross-origin
+ * fetch does not guarantee delivery of a hand-set Cookie header, and the server
+ * (v0.5.2+) accepts the header fallback. The extension has no login of its own —
+ * it reuses the web session on the app origin (1-day JWT).
  *
  * The server's CsrfOriginFilter trusts extension-scheme origins like same-origin
- * (a page cannot forge a chrome-extension:// Origin). The app must be deployed
- * with v0.5.1+ or the client gets 403.
- *
- * Extension service-worker requests to hosts covered by host_permissions are
- * exempt from CORS in Chromium. credentials:"omit" + a manual Cookie header
- * keeps the request from depending on the browser attaching the cookie.
+ * (v0.5.1+). Extension service-worker requests to hosts covered by
+ * host_permissions are exempt from CORS in Chromium.
  */
 
 const DEFAULT_BASE_URL = "https://pochitushki.proshik.com";
 const COOKIE_NAME = "auth_token";
 const API_PATH = "/api/v1/posts";
-const RESPONSE_TIMEOUT_MS = 20000;
+const OFFER_W = 380;
+const OFFER_H = 320;
+
+function normalizeBaseUrl(raw) { return ((raw || "").trim().replace(/\/+$/, "")) || DEFAULT_BASE_URL; }
+
+function log(msg, detail) {
+  try { console.log("[pochitushki] " + msg + (detail != null ? " " + String(detail) : "")); } catch (e) {}
+}
 
 async function getBaseUrl() {
   try {
@@ -36,22 +39,12 @@ async function getBaseUrl() {
   }
 }
 
-function normalizeBaseUrl(raw) { return ((raw || "").trim().replace(/\/+$/, "")) || DEFAULT_BASE_URL; }
-
-function log(msg, detail) {
-  try { console.log("[pochitushki] " + msg + (detail != null ? " " + String(detail) : "")); } catch (e) {}
-}
-
 async function readAuthToken(baseUrl) {
   const origin = normalizeBaseUrl(baseUrl);
   try {
-    if (!chrome.cookies || !chrome.cookies.get) { log("cookies API unavailable (permissions?)"); return null; }
+    if (!chrome.cookies || !chrome.cookies.get) { log("cookies API unavailable"); return null; }
     const cookie = await chrome.cookies.get({ url: origin, name: COOKIE_NAME });
-    const exp = cookie && cookie.expirationDate ? new Date(cookie.expirationDate * 1000).toISOString().slice(0, 19) + "Z" : "session(no max-age)";
-    const expiresIn = cookie && cookie.expirationDate ? Math.round((cookie.expirationDate * 1000 - Date.now()) / 60000) : "n/a";
-    log(cookie
-      ? "cookie found for " + origin + " len=" + cookie.value.length + " prefix=" + cookie.value.slice(0, 6) + "… exp=" + exp + " min_left=" + expiresIn
-      : "cookie missing on " + origin);
+    log(cookie ? "cookie found for " + origin : "cookie missing on " + origin);
     return cookie ? cookie.value : null;
   } catch (e) {
     log("cookie read failed: " + (e && e.message ? e.message : e));
@@ -59,7 +52,7 @@ async function readAuthToken(baseUrl) {
   }
 }
 
-/** Save a url. Returns {ok, status, detail} quickly; notification is fire-and-forget. */
+/** Save a url. Returns {ok, status, detail, origin} — never throws. */
 async function saveUrl(url, baseUrl) {
   const origin = normalizeBaseUrl(baseUrl);
   const token = await readAuthToken(baseUrl);
@@ -67,7 +60,7 @@ async function saveUrl(url, baseUrl) {
     log("no cookie for " + origin + " → not_logged_in");
     return { ok: false, status: 0, detail: "not_logged_in", origin };
   }
-  log("cookie len=" + token.length + " prefix=" + token.slice(0, 6) + "… for " + origin);
+  log("cookie len=" + token.length + " for " + origin);
   const endpoint = origin + API_PATH;
   log("POST " + endpoint);
   let response;
@@ -94,11 +87,10 @@ async function saveUrl(url, baseUrl) {
 }
 
 const STATUS_TEXT = {
-  saved: "Сохранено",
-  not_logged_in: "Нет входа в Pochitushki на этом origin",
-  unauthorized: "Сессия истекла (JWT живёт 1 день) — кука `auth_token` на этом origin устарела: удалите её в chrome://settings/siteData (pochitushki.proshik.com) и войдите на https://pochitushki.proshik.com/login",
+  not_logged_in: "Нет входа в Pochitushki",
+  unauthorized: "Сессия истекла (JWT живёт 1 день)",
   rate_limited: "Слишком много сохранений, подождите",
-  network_error: "Нет сети до приложения — проверьте адрес в настройках",
+  network_error: "Нет сети до приложения — проверьте адрес в настройках расширения",
 };
 
 async function describe(result) {
@@ -106,7 +98,7 @@ async function describe(result) {
   const base = normalizeBaseUrl(await getBaseUrl());
   const key = result.detail && STATUS_TEXT[result.detail] ? result.detail : "network_error";
   if (key === "not_logged_in" || key === "unauthorized")
-    return { title: "Нет входа в Pochitushki", message: "Куки `auth_token` нет на " + base + ". Откройте вход кнопкой в попапе." };
+    return { title: "Нет входа в Pochitushki", message: "Куки `auth_token` нет на " + base + " (или она устарела)." };
   if (key === "rate_limited") return { title: "Подождите", message: STATUS_TEXT[key] };
   return { title: "Не удалось сохранить", message: STATUS_TEXT.network_error + " (HTTP " + result.status + ")" };
 }
@@ -114,22 +106,107 @@ async function describe(result) {
 function notify(d) {
   try {
     if (chrome.notifications && chrome.notifications.create)
-      chrome.notifications.create("pochitushki-save-" + Date.now(), { type: "basic", iconUrl: "icons/icon.svg", title: d.title, message: d.message }, () => {});
+      chrome.notifications.create("pochitushki-save-" + Date.now(), { type: "basic", iconUrl: "icons/icon-128.png", title: d.title, message: d.message }, () => {});
   } catch (e) { log("notification failed: " + (e && e.message ? e.message : e)); }
 }
 
-/* ── Message from popup. Kept unblocked: notification is fire-and-forget, and
-   the port is ALWAYS answered (watchdog at 20s as a hard backstop). */
+/* ── Login-offer window (opened when a save hits «no session») ── */
+let offerWindowId = null;
+
+async function openLoginOffer() {
+  try {
+    if (offerWindowId != null) {
+      await chrome.windows.update(offerWindowId, { focused: true });
+      return;
+    }
+    const win = await chrome.windows.create({ url: chrome.runtime.getURL("popup.html"), type: "popup", width: OFFER_W, height: OFFER_H });
+    offerWindowId = win ? win.id : null;
+  } catch (e) {
+    log("openLoginOffer failed: " + (e && e.message ? e.message : e));
+  }
+}
+
+chrome.windows.onRemoved.addListener((windowId) => {
+  if (windowId === offerWindowId) offerWindowId = null;
+});
+
+/* Закрыть окно входа, как только в хранилище легла свежая auth_token для origin'а. */
+chrome.cookies.onChanged.addListener((change) => {
+  if (!change.cookie || change.cookie.name !== COOKIE_NAME) return;
+  if (change.removed || !change.cookie.value) return;
+  getBaseUrl().then((baseUrl) => {
+    const host = new URL(normalizeBaseUrl(baseUrl)).hostname;
+    const d = (change.cookie.domain || "").replace(/^\./, "");
+    if (d === host || d.endsWith("." + host)) {
+      log("fresh auth_token detected → closing login offer");
+      if (offerWindowId != null) chrome.windows.remove(offerWindowId).catch(() => {}).finally(() => { offerWindowId = null; });
+    }
+  }).catch(() => {});
+});
+
+/* Единый сценарий сохранения для иконки, контекстного меню и шортката. */
+async function saveAndReport(url, source) {
+  const baseUrl = await getBaseUrl();
+  if (!url || !/^https?:\/\//i.test(url)) {
+    notify({ title: "Не сохранено", message: "На этой странице ссылку сохранить нельзя (не http/https)." });
+    return;
+  }
+  const result = await saveUrl(url, baseUrl);
+  log(source + " save -> " + JSON.stringify(result));
+  const needLogin = !result.ok && (result.detail === "not_logged_in" || result.detail === "unauthorized");
+  if (needLogin) {
+    await openLoginOffer(); // «сразу попап, предлагающий залогиниться»
+    return;
+  }
+  notify(await describe(result));
+}
+
+/* Клик по иконке = мгновенно сохранить текущую страницу. */
+chrome.action.onClicked.addListener((tab) => {
+  saveAndReport(tab && tab.url ? tab.url : null, "action");
+});
+
+/* ── Context menus ── */
+chrome.runtime.onInstalled.addListener(() => {
+  try {
+    chrome.contextMenus.create({ id: "save-page", title: "Сохранить страницу в Pochitushki", contexts: ["page"] });
+    chrome.contextMenus.create({ id: "save-link", title: "Сохранить ссылку в Pochitushki", contexts: ["link"] });
+  } catch (e) { log("contextMenus.create failed: " + (e && e.message ? e.message : e)); }
+});
+
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  const url = info.menuItemId === "save-link" ? info.linkUrl : info.pageUrl;
+  saveAndReport(url, "context");
+});
+
+/* ── Keyboard shortcut ── */
+chrome.commands.onCommand.addListener((command) => {
+  if (command !== "save-page") return;
+  chrome.tabs.query({ active: true, lastFocusedWindow: true }).then(([tab]) => {
+    saveAndReport(tab && tab.url ? tab.url : null, "command");
+  });
+});
+
+/* ── Messages from offer window / options page ── */
+function sendSafe(sendResponse, value) {
+  try { sendResponse(value); } catch (e) { log("sendResponse failed: " + (e && e.message ? e.message : e)); }
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  const done = (value) => { try { sendResponse(value); } catch (e) { log("sendResponse failed: " + (e && e.message ? e.message : e)); } };
-  if (message.type === "save") {
-    let answered = false;
-    const guard = setTimeout(() => { if (!answered) { answered = true; log("watchdog: forcing response"); done({ ok: false, status: 0, detail: "internal_timeout" }); } }, RESPONSE_TIMEOUT_MS);
-    const finish = (r) => { if (!answered) { answered = true; clearTimeout(guard); done(r); } };
+  if (message.type === "save") { // на случай внешних вызовов; UI больше не шлёт
     getBaseUrl()
       .then((baseUrl) => saveUrl(message.url, baseUrl))
-      .then(async (r) => { try { notify(await describe(r)); } catch (e) {} finish(r); })
-      .catch((e) => { log("save handler crashed: " + (e && e.message ? e.message : e)); finish({ ok: false, status: 0, detail: "internal_error:" + (e && e.message ? e.message : String(e)) }); });
+      .then((r) => sendSafe(sendResponse, r))
+      .catch((e) => sendSafe(sendResponse, { ok: false, status: 0, detail: "internal_error:" + (e && e.message ? e.message : e) }));
+    return true;
+  }
+  if (message.type === "checkAuth") {
+    getBaseUrl()
+      .then(async (baseUrl) => {
+        const token = await readAuthToken(baseUrl);
+        sendSafe(sendResponse, { loggedIn: !!token, baseUrl: normalizeBaseUrl(baseUrl) });
+      })
+      .catch(() => sendSafe(sendResponse, { loggedIn: false, baseUrl: DEFAULT_BASE_URL }));
     return true;
   }
   if (message.type === "resetLogin") {
@@ -146,7 +223,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const u = (c.secure ? "https://" : "http://") + d + (c.path || "/");
           try { await chrome.cookies.remove({ url: u, name: COOKIE_NAME }); removed++; } catch (e) { log("remove failed: " + e.message); }
         }
-        await chrome.cookies.remove({ url: origin + "/", name: COOKIE_NAME }).catch(() => {});
       } catch (e) { log("cookie cleanup failed: " + (e && e.message ? e.message : e)); }
       log("resetLogin: removed " + removed + " auth_token cookie(s) for " + hostname);
       sendSafe(sendResponse, { ok: true, removed });
@@ -159,40 +235,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       log("open login (user action): " + url);
       try { if (chrome.tabs && chrome.tabs.create) chrome.tabs.create({ url }); } catch (e) { log("tabs.create failed: " + (e && e.message ? e.message : e)); }
     });
-    done({ ok: true });
+    doneSafe(sendResponse, { ok: true });
     return false;
   }
   if (message.type === "getBaseUrl") {
-    getBaseUrl().then((baseUrl) => done({ baseUrl })).catch(() => done({ baseUrl: DEFAULT_BASE_URL }));
+    getBaseUrl().then((baseUrl) => sendSafe(sendResponse, { baseUrl })).catch(() => sendSafe(sendResponse, { baseUrl: DEFAULT_BASE_URL }));
     return true;
   }
   return false;
 });
 
-/* ── Commands (keyboard shortcut) — fire-and-forget notification ── */
-chrome.commands.onCommand.addListener(async (command) => {
-  if (command !== "save-page") return;
-  const baseUrl = await getBaseUrl();
-  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  const r = await saveUrl(tab && tab.url ? tab.url : null, baseUrl);
-  try { notify(await describe(r)); } catch (e) {}
-  log("command save -> " + JSON.stringify(r));
-});
-
-/* ── Context menus (notifications only, no auto-open login) ── */
-chrome.runtime.onInstalled.addListener(() => {
-  try {
-    chrome.contextMenus.create({ id: "save-page", title: "Сохранить страницу в Pochitushki", contexts: ["page"] });
-    chrome.contextMenus.create({ id: "save-link", title: "Сохранить ссылку в Pochitushki", contexts: ["link"] });
-  } catch (e) { log("contextMenus.create failed: " + (e && e.message ? e.message : e)); }
-});
-
-chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  const baseUrl = await getBaseUrl();
-  const url = info.menuItemId === "save-link" ? info.linkUrl : info.pageUrl;
-  const r = await saveUrl(url, baseUrl);
-  try { notify(await describe(r)); } catch (e) {}
-  log("context save -> " + JSON.stringify(r));
-});
+function doneSafe(sendResponse, value) {
+  try { sendResponse(value); } catch (e) { log("sendResponse failed: " + (e && e.message ? e.message : e)); }
+}
 
 chrome.runtime.onStartup.addListener(() => {});
