@@ -22,6 +22,17 @@ body {
   background: var(--bg);
 }
 
+/* Страница настроек открывается полноценной вкладкой (open_in_tab) — шире и по центру. */
+body.options {
+  width: auto;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 24px 20px 32px;
+  min-height: 100vh;
+}
+body.options .field { padding: 6px 0; }
+body.options button { margin: 0 0 10px; }
+
 .topbar {
   display: flex;
   align-items: baseline;
