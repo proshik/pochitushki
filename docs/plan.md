@@ -551,6 +551,55 @@ GET         /api/v1/posts?labelId=&offset=
 
 ---
 
+## Фаза 7 — Chrome Extension
+
+**Цель**: сохранение страниц из браузера одним кликом, на той же сессии, что веб-интерфейс.
+Сделано 2026-12-06…08, выкачено на прод в четыре тега (0.5.1—0.5.4, деплои 58/59/60/62).
+
+### Что сделано
+- [x] `extension/` — Manifest V3, v0.2.0: клик по иконке = `POST /api/v1/posts` текущей
+      страницы (без popup'а); контекстные меню (страница/ссылка); шорткат
+      `Ctrl/Cmd+Shift+S`; фидбек бейджем на иконке (✓ / ! / 🔑) + уведомление
+- [x] Окно входа: при отсутствии сессии открывается маленький попап с кнопкой
+      «Сбросить сессию и войти…» (удаляет `auth_token`-куки origin'а через
+      `chrome.cookies.remove` и открывает `/login`); закрывается само, когда свежая
+      кука легла (`chrome.cookies.onChanged`)
+- [x] Страница настроек (`options_ui`): адрес приложения (`chrome.storage.sync`),
+      кнопка перелогина
+- [x] Локализация ru/en из профиля: `GET /api/v1/profile/settings` читается после
+      логина и после успешных сохранений, `languageCode` кэшируется в `storage.local`
+- [x] Сервер: `CsrfOriginFilter` доверяет extension-origin'ам (0.5.1);
+      `JwtAuthInterceptor` принимает `X-Auth-Token` (0.5.2); `GET /api/v1/profile/settings`
+      (0.5.3)
+- [x] Деплой на прод: 0.5.1 (деплой 58), 0.5.2 (59), 0.5.3 (60), 0.5.4 (62) — живые
+      проверки описаны в deploy-репо (`service.md` pochitushki, релизы 0.5.1—0.5.4)
+
+### Ключевые файлы
+- `extension/manifest.json` — права: `cookies, tabs, contextMenus, storage,
+  commands, notifications` + `host_permissions http(s)://*/*` (адрес приложения
+  настраивается пользователем); `options_ui`
+- `extension/background.js` — service worker: cookie через `chrome.cookies.get`,
+  POST с `Cookie` **и** `X-Auth-Token`, бейдж, окно входа, автозакрытие по куке
+- `extension/options.html/js`, `extension/popup.html/js` — настройки и окно входа
+- `extension/i18n.js` — словарь ru/en, язык из профиля
+- `src/main/kotlin/…/configuration/CsrfOriginFilter.kt` — `isExtensionOrigin()`
+- `src/main/kotlin/…/configuration/JwtAuthInterceptor.kt` — fallback `X-Auth-Token`
+- `src/main/kotlin/…/controller/ProfileApiController.kt` — `GET /settings`
+- Тесты: `CsrfOriginFilterTest`, `JwtAuthInterceptorHeaderAuthTest`, `ProfileApiSettingsTest`
+- `deploy/verify-csrf-fix.sh`, `deploy/wait-ci.sh` — проверка сервера и CI
+
+### Грабли, которые уже собрали
+- Service worker Chromium **не гарантирует** доставку ручного `Cookie` в
+  кросс-origin `fetch` — отсюда канал `X-Auth-Token` (0.5.2)
+- Ручной `Cookie` из extension-контекста CORS-экземптичен (host_permissions) —
+  серверная CORS-конфигурация не нужна
+- `chrome.notifications.create` может не вызвать callback — уведомление
+  fire-and-forget, порт popup'а всегда отвечает (watchdog 20 c)
+- Cookie переживает JWT (max-age ≠ `exp`) — при 401 кнопка «Сбросить сессию»,
+  а не бесконечный «войдите заново»
+
+---
+
 ## Verification (после каждой фазы)
 ```bash
 ./gradlew test    # все тесты зелёные

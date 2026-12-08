@@ -401,6 +401,9 @@ TTL 30 дней. Ключ — **(user_id, sha256(url), engine)**, а не post_i
 | `build.gradle.kts` | Зависимости и плагины |
 | `src/main/resources/application.yml` | Конфигурация приложения |
 | `src/main/resources/liquibase/` | Миграции БД |
+| `extension/` | Chrome-расширение (Manifest V3): клик по иконке = сохранение текущей страницы; см. `extension/README.md` |
+| `extension/background.js` | Service worker: cookie `auth_token` → `POST /api/v1/posts` (каналы `Cookie` + `X-Auth-Token`), бейдж-фидбек, окно входа |
+| `src/main/resources/telegram/` | Шаблоны карточек/виджетов бота |
 | `service/telegram/CommandHandler.kt` | Обработчик Telegram-команд |
 | `service/telegram/CallbackQueryHandler.kt` | Обработчик inline-кнопок |
 | `service/telegram/card/PostCardService.kt` | Карточка поста: показ, листание, действия |
