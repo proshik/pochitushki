@@ -110,10 +110,19 @@ Authorization Code + PKCE** (не Login Widget). Внутри Telegram (Mini App
   «same-origin» — то, что нужно на самом деле. Запросы вообще без этих
   заголовков (curl, webhook, тесты) пропускаются: там нет и куки
 - Max-age `auth_token` выводится из `jwt.ttl-days`, чтобы кука и токен не разъезжались
+- Chrome-расширение (`extension/`) — тоже клиент этой куки: фон расширения читает
+  `auth_token` через `chrome.cookies.get` и шлёт его заголовком `Cookie` **и**
+  `X-Auth-Token` (0.5.2+). Ручной `Cookie` из service worker'а Chromium до сервера
+  доносит не всегда — заголовок есть запасной канал. `CsrfOriginFilter` с 0.5.1
+  доверяет extension-origin'ам (`chrome-extension://`, `moz-extension://`, …):
+  веб-страница такой `Origin` подделать не может, для CSRF-угрозы они опасности
+  не представляют; GET этим фильтром не блокируется вовсе (безопасный метод)
 
 ## Interceptor (`JwtAuthInterceptor` + `WebConfig`)
 
 - Валидация токена — только здесь, в одном месте
+- Токен: кука `auth_token`, иначе заголовок `X-Auth-Token` (0.5.2+, не-браузерные
+  клиенты; веб-страница не может ставить произвольные заголовки без CORS-одобрения)
 - Защищённые пути (`WebConfig`): `/`, `/all`, `/archive`, `/favorites`, `/random`,
   `/profile`, `/api/v1/**`. Открыты: `/login`, `/auth/**`, webhook.
   Новую страницу добавлять сюда сразу — иначе она открыта без входа

@@ -53,11 +53,21 @@ telegram-login-broker); само приложение запускается н�
 `static/css/app.css`, htmx и шрифты в `static/`, внешних CDN нет
 **Auth**: Telegram OIDC/OAuth + JWT в cookie `auth_token`; `JwtAuthInterceptor`
 кладёт `userId` в request-атрибут и защищает `/`, `/all`, `/archive`,
-`/favorites`, `/random`, `/profile`, `/api/v1/**` (см. `WebConfig`). Выход —
+`/favorites`, `/random`, `/profile`, `/api/v1/**` (см. `WebConfig`). Токен берётся
+из куки **или** из заголовка `X-Auth-Token` (0.5.2+): канал для не-браузерных
+клиентов — Chrome-расширение фетчит кросс-origin из service worker'а, где ручной
+`Cookie` не гарантирован; веб-страница не может ставить произвольные заголовки
+без CORS-одобрения, так что поверхности это не добавляет. Выход —
 `POST /logout`: отзывает токены через `users.tokens_valid_after` (миграция 9),
 интерцептор сверяет с ним `iat` токена. Внутри Telegram сайт открывается как Mini App
 (`/tg`): вход по `initData` (`POST /auth/telegram/webapp`, HMAC `WebAppData`), токен с
 claim `tma` включает режим Mini App (см. `.claude/rules/security.md`, раздел «Mini App»)
+**Chrome-расширение**: каталог `extension/` (Manifest V3, не собирается Gradle'ом,
+загружается распакованным) — клик по иконке сохраняет текущую страницу в «Новое»
+через `POST /api/v1/posts`; аутентификация — та же кука/`X-Auth-Token`;
+`CsrfOriginFilter` доверяет extension-origin'ам (`chrome-extension://` и родне —
+веб-страница их подделать не может). Настройки профиля читаются расширением
+через `GET /api/v1/profile/settings`. Детали — `extension/README.md`
 **Эксплуатация**: ровно одна реплика (бот + in-memory состояние), probes
 `/actuator/health/{liveness,readiness}`, метрики Prometheus — только по
 `MANAGEMENT_SERVER_PORT` + `MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE`,
@@ -141,11 +151,13 @@ ru.proshik.pochitushki/
   исторические значения — чтобы откат был `git revert`, а не восстановлением из бэкапа.
   Ничего в неё больше не пишет; новый код читать её не должен
 
-### REST API (`/api/v1`, cookie-JWT)
+### REST API (`/api/v1`, cookie-JWT + заголовок `X-Auth-Token` для не-браузерных клиентов)
 
 - `POST /posts`, `GET /posts/fragment`, `GET /posts/random-fragment`,
   `POST /posts/{id}/archive|unread|favorite`, `DELETE /posts/{id}`,
   `GET /posts/{id}/cover-image`, `GET /posts/{id}/og-image`
+- `GET /profile/settings` — чтение `{languageCode, showOgCovers, feedSort}` для
+  API-клиентов (Chrome-расширение); запись — прежний `POST /profile/settings`
 - `POST /posts/{id}/archive` отдаёт `{"archivedId": N}` — id новой строки в
   `archive_post`. htmx его игнорирует (`hx-swap="delete"`), читает только `app.js`
   ради тоста «Вернуть»; не менять на пустой ответ

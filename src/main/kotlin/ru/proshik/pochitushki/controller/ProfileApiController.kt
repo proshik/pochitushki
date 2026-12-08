@@ -3,6 +3,7 @@ package ru.proshik.pochitushki.controller
 import org.springframework.dao.EmptyResultDataAccessException
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestAttribute
 import org.springframework.web.bind.annotation.RequestBody
@@ -18,9 +19,29 @@ data class SettingsPatchRequest(
     val feedSort: String? = null,
 )
 
+/** What API clients (the Chrome extension) read back: the three real keys, no legacy noise. */
+data class ProfileSettingsView(
+    val languageCode: String,
+    val showOgCovers: Boolean,
+    val feedSort: String,
+)
+
 @RestController
 @RequestMapping("/api/v1/profile")
 class ProfileApiController(private val userService: UserService) {
+
+    /** Read access for API clients (the Chrome extension localizes itself by languageCode). */
+    @GetMapping("/settings")
+    fun getSettings(
+        @RequestAttribute("userId") userId: Long,
+    ): ResponseEntity<ProfileSettingsView> {
+        val settings = try {
+            userService.getUserByUserId(userId).settings
+        } catch (e: EmptyResultDataAccessException) {
+            throw ResponseStatusException(HttpStatus.NOT_FOUND, "User not found")
+        }
+        return ResponseEntity.ok(ProfileSettingsView(settings.languageCode, settings.showOgCovers, settings.feedSort))
+    }
 
     @PostMapping("/settings")
     fun updateSettings(

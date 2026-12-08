@@ -16,7 +16,7 @@
 | 4.7 | Web Redesign «Обложки» | ✅ Реализовано (2026-08-01) |
 | 4.6 | Random | ✅ Готово |
 | 6 | Labels | ✅ Готово |
-| 7 | Chrome Extension | 🔮 Будущее |
+| 7 | Chrome Extension | ✅ Реализовано (2026-12-08) — `extension/`, деплой 0.5.1–0.5.3 (CsrfOriginFilter extension-origin, `X-Auth-Token` fallback, `GET /api/v1/profile/settings`) |
 | 8 | iOS App | 🔮 Будущее |
 
 ---
