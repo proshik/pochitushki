@@ -97,6 +97,7 @@ body.options button { margin: 0 0 10px; }
 
 .icon-btn {
   flex: none;
+  margin: 0;
   border: 1px solid var(--line);
   background: var(--card);
   color: var(--text);

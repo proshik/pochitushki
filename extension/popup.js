@@ -80,7 +80,10 @@ async function autoSave() {
   setStatus("pending", t(lang, "saving"));
   const result = await send({ type: "saveActiveTab" });
   const r = result || { ok: false, status: 0, detail: "no_response" };
-  if (r.origin) $("originTag").textContent = r.origin;
+  if (r.origin) {
+    try { $("originTag").textContent = new URL(r.origin).hostname; }
+    catch (e) { $("originTag").textContent = r.origin; }
+  }
 
   if (r.ok) {
     setStatus("ok", t(lang, "savedMsg"));
@@ -112,7 +115,10 @@ async function loginMode() {
   const state = await send({ type: "checkAuth" });
   lang = (state && state.lang) || "ru";
   applyLang();
-  if (state && state.baseUrl) $("originTag").textContent = state.baseUrl;
+  if (state && state.baseUrl) {
+    try { $("originTag").textContent = new URL(state.baseUrl).hostname; }
+    catch (e) { $("originTag").textContent = state.baseUrl; }
+  }
   if (state && state.loggedIn) {
     setStatus("ok", t(lang, "sessionActive"));
     loginBtn.hidden = true;
@@ -150,7 +156,10 @@ document.addEventListener("DOMContentLoaded", async () => {
   const state = await send({ type: "checkAuth" });
   lang = (state && state.lang) || "ru";
   applyLang();
-  if (state && state.baseUrl) $("originTag").textContent = state.baseUrl;
+  if (state && state.baseUrl) {
+    try { $("originTag").textContent = new URL(state.baseUrl).hostname; }
+    catch (e) { $("originTag").textContent = state.baseUrl; }
+  }
   if (state && state.loggedIn) await autoSave();
   else {
     loginBtn.hidden = false;
