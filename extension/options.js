@@ -43,7 +43,7 @@ async function persist() {
   setTimeout(() => { statusEl.hidden = true; }, 1800);
 }
 
-/* Тема: system | light | dark — применяется мгновенно (color-scheme на <html>). */
+/* Тема: system | light | dark — применяется мгновенно (data-theme на <html>). */
 async function applyThemeButtons() {
   const { theme } = await chrome.storage.local.get("theme").catch(() => ({ theme: "system" }));
   const current = theme || "system";
@@ -51,9 +51,9 @@ async function applyThemeButtons() {
     b.classList.toggle("active", b.dataset.theme === current);
   });
   if (current === "light" || current === "dark") {
-    document.documentElement.style.colorScheme = current;
+    document.documentElement.dataset.theme = current;
   } else {
-    document.documentElement.style.colorScheme = "";
+    delete document.documentElement.dataset.theme;
   }
 }
 

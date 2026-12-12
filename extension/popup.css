@@ -1,22 +1,57 @@
-/* Светлая/тёмная тема. Все цвета — через light-dark(): использованный color-scheme
-   на <html> задаёт тему (theme.js / тумблер в настройках), по умолчанию — система.
-   Требуется Chrome 123+. */
+/* Светлая/тёмная тема. Тема задаётся атрибутом data-theme на <html>
+   («light»/«dark»; без атрибута — следовать системе), работает на любых Chrome.
+   Все цвета — дублированные наборы переменных: light в :root, dark в двух местах
+   (system-dark и явный data-theme="dark"). */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#f6f6f9, #17181d);
-  --card: light-dark(#ffffff, #1f2128);
-  --text: light-dark(#1c1c24, #e8e9ee);
-  --muted: light-dark(#6b6b7e, #9a9daf);
-  --line: light-dark(#e4e4ec, #2c2f3a);
-  --accent: light-dark(#2f6fed, #6f9bff);
-  --accent-dark: light-dark(#2458c7, #8fb0ff);
-  --ok-bg: light-dark(#e6f6ec, #17301f);
-  --ok: light-dark(#147a44, #6fd99a);
-  --err-bg: light-dark(#fdecea, #38222a);
-  --err: light-dark(#c0392b, #ff9d94);
-  --pend-bg: light-dark(#eef3fc, #1b2740);
-  --pend: light-dark(#2458c7, #8fb0ff);
+  --bg: #f6f6f9;
+  --card: #ffffff;
+  --text: #1c1c24;
+  --muted: #6b6b7e;
+  --line: #e4e4ec;
+  --accent: #2f6fed;
+  --accent-dark: #2458c7;
+  --ok-bg: #e6f6ec;
+  --ok: #147a44;
+  --err-bg: #fdecea;
+  --err: #c0392b;
+  --pend-bg: #eef3fc;
+  --pend: #2458c7;
   --radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #17181d;
+    --card: #1f2128;
+    --text: #e8e9ee;
+    --muted: #9a9daf;
+    --line: #2c2f3a;
+    --accent: #6f9bff;
+    --accent-dark: #8fb0ff;
+    --ok-bg: #17301f;
+    --ok: #6fd99a;
+    --err-bg: #38222a;
+    --err: #ff9d94;
+    --pend-bg: #1b2740;
+    --pend: #8fb0ff;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #17181d;
+  --card: #1f2128;
+  --text: #e8e9ee;
+  --muted: #9a9daf;
+  --line: #2c2f3a;
+  --accent: #6f9bff;
+  --accent-dark: #8fb0ff;
+  --ok-bg: #17301f;
+  --ok: #6fd99a;
+  --err-bg: #38222a;
+  --err: #ff9d94;
+  --pend-bg: #1b2740;
+  --pend: #8fb0ff;
 }
 
 * { box-sizing: border-box; }
