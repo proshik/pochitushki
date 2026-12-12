@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="color-scheme" content="light dark" />
     <title>Pochitushki — настройки</title>
+    <script src="theme.js"></script>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body class="options">
@@ -16,6 +17,15 @@
       <span class="field-label" id="addressLabel">Адрес приложения</span>
       <input id="baseUrl" type="text" placeholder="https://pochitushki.proshik.com" />
     </label>
+
+    <div class="field">
+      <span class="field-label" id="themeLabel">Тема</span>
+      <div class="segmented" id="themeGroup">
+        <button type="button" class="seg" data-theme="system">Системная</button>
+        <button type="button" class="seg" data-theme="light">Светлая</button>
+        <button type="button" class="seg" data-theme="dark">Тёмная</button>
+      </div>
+    </div>
 
     <div id="status" class="status" hidden></div>
 
