@@ -10,11 +10,42 @@
 const $ = (id) => document.getElementById(id);
 const loginBtn = $("loginBtn");
 const optionsBtn = $("optionsBtn");
+const themeBtn = $("themeBtn");
 const statusEl = $("status");
 const hintEl = $("hint");
 
 let lang = "ru";
 let closed = false;
+
+const THEME_ORDER = ["system", "light", "dark"];
+
+async function currentTheme() {
+  const { theme } = await chrome.storage.local.get("theme").catch(() => ({ theme: "system" }));
+  return theme || "system";
+}
+
+function applyThemeAttr(theme) {
+  if (theme === "light" || theme === "dark") {
+    document.documentElement.dataset.theme = theme;
+  } else {
+    delete document.documentElement.dataset.theme;
+  }
+}
+
+function themeButtonFace(theme) {
+  const icons = { system: "💻", light: "☀️", dark: "🌙" };
+  const names = { system: t(lang, "themeSystem"), light: t(lang, "themeLight"), dark: t(lang, "themeDark") };
+  themeBtn.textContent = icons[theme] || "💻";
+  themeBtn.title = t(lang, "themeLabel") + ": " + (names[theme] || theme);
+}
+
+async function cycleTheme() {
+  const current = await currentTheme();
+  const next = THEME_ORDER[(THEME_ORDER.indexOf(current) + 1) % THEME_ORDER.length];
+  await chrome.storage.local.set({ theme: next });
+  applyThemeAttr(next);
+  themeButtonFace(next);
+}
 
 function setStatus(kind, text) {
   statusEl.textContent = text;
@@ -25,6 +56,7 @@ function setStatus(kind, text) {
 function applyLang() {
   loginBtn.textContent = t(lang, "resetLogin");
   optionsBtn.textContent = t(lang, "openSettings");
+  currentTheme().then(themeButtonFace);
 }
 
 function closeSoon(ms) {
@@ -104,6 +136,8 @@ loginBtn.addEventListener("click", async () => {
 });
 
 optionsBtn.addEventListener("click", () => chrome.runtime.openOptionsPage());
+
+themeBtn.addEventListener("click", cycleTheme);
 
 document.addEventListener("DOMContentLoaded", async () => {
   const mode = new URLSearchParams(location.search).get("mode");
