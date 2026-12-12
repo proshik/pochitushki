@@ -63,11 +63,15 @@ telegram-login-broker); само приложение запускается н�
 (`/tg`): вход по `initData` (`POST /auth/telegram/webapp`, HMAC `WebAppData`), токен с
 claim `tma` включает режим Mini App (см. `.claude/rules/security.md`, раздел «Mini App»)
 **Chrome-расширение**: каталог `extension/` (Manifest V3, не собирается Gradle'ом,
-загружается распакованным) — клик по иконке сохраняет текущую страницу в «Новое»
-через `POST /api/v1/posts`; аутентификация — та же кука/`X-Auth-Token`;
-`CsrfOriginFilter` доверяет extension-origin'ам (`chrome-extension://` и родне —
-веб-страница их подделать не может). Настройки профиля читаются расширением
-через `GET /api/v1/profile/settings`. Детали — `extension/README.md`
+загружается распакованным или из ZIP релиза) — клик по иконке сохраняет текущую
+страницу в «Новое» через `POST /api/v1/posts`; аутентификация — та же
+кука/`X-Auth-Token`; `CsrfOriginFilter` доверяет extension-origin'ам
+(`chrome-extension://` и родне — веб-страница их подделать не может). Домен
+сервиса — `optional_host_permissions`: доступ выдаётся пользователем по клику
+(permissions.request требует жеста, поэтому зовётся из попапа/настроек, не из
+фона). Настройки профиля читаются расширением через
+`GET /api/v1/profile/settings`. Публикация/ревью — `extension/STORE.md`,
+privacy policy — `extension/PRIVACY.md`. Детали — `extension/README.md`
 **Эксплуатация**: ровно одна реплика (бот + in-memory состояние), probes
 `/actuator/health/{liveness,readiness}`, метрики Prometheus — только по
 `MANAGEMENT_SERVER_PORT` + `MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE`,
