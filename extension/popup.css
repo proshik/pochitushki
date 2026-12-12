@@ -79,15 +79,24 @@ body.options button { margin: 0 0 10px; }
 
 .topbar {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
-  padding: 13px 16px 10px;
+  padding: 12px 14px;
   border-bottom: 1px solid var(--line);
 }
-.logo { font-weight: 700; letter-spacing: 0.2px; }
-.tag { color: var(--muted); font-size: 12px; margin-left: auto; }
+.logo { flex: none; font-weight: 700; letter-spacing: 0.2px; }
+.tag {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
+}
 
 .icon-btn {
+  flex: none;
   border: 1px solid var(--line);
   background: var(--card);
   color: var(--text);
@@ -95,7 +104,6 @@ body.options button { margin: 0 0 10px; }
   width: 26px;
   height: 24px;
   padding: 0;
-  margin-left: 6px;
   font-size: 13px;
   line-height: 1;
   cursor: pointer;
@@ -103,7 +111,7 @@ body.options button { margin: 0 0 10px; }
 }
 .icon-btn:hover { background: var(--line); }
 
-.field { display: block; padding: 8px 16px 2px; }
+.field { display: block; padding: 8px 14px 2px; }
 .field-label {
   display: block;
   color: var(--muted);
@@ -124,7 +132,7 @@ input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: -1p
 
 /* Статус — карточка с иконкой и мягкой анимацией появления. */
 .status {
-  margin: 12px 16px 4px;
+  margin: 12px 14px 6px;
   padding: 10px 12px;
   border-radius: var(--radius);
   font-size: 13px;
@@ -165,7 +173,7 @@ button {
   font-size: 13px;
   font-weight: 600;
   padding: 9px 14px;
-  margin: 0 16px 10px;
+  margin: 0 14px 10px;
   transition: background-color 0.15s ease, opacity 0.15s ease;
 }
 .primary {
@@ -197,7 +205,7 @@ button {
 .seg.active { background: var(--accent); color: #fff; border-color: var(--accent); }
 .seg.active:hover { filter: brightness(1.08); }
 
-.settings { padding: 4px 16px 12px; }
+.settings { padding: 4px 14px 12px; }
 summary {
   cursor: pointer;
   color: var(--muted);
@@ -208,7 +216,7 @@ summary {
   color: var(--muted);
   font-size: 11px;
   line-height: 1.45;
-  margin: 10px 16px 14px;
+  margin: 10px 14px 14px;
 }
 .hint code {
   background: var(--line);
