@@ -25,8 +25,6 @@ importScripts("i18n.js");
 const DEFAULT_BASE_URL = "https://pochitushki.proshik.com";
 const COOKIE_NAME = "auth_token";
 const API_PATH = "/api/v1/posts";
-const OFFER_W = 380;
-const OFFER_H = 320;
 
 function normalizeBaseUrl(raw) { return ((raw || "").trim().replace(/\/+$/, "")) || DEFAULT_BASE_URL; }
 
@@ -152,27 +150,32 @@ async function fetchProfileSettings() {
   }
 }
 
-/* ── Login-offer window (opened when a save hits «no session») ── */
-let offerWindowId = null;
+/* ── Login-offer tab (opened when a save hits «no session») ── */
+let offerTabId = null;
 
 async function openLoginOffer() {
   try {
-    if (offerWindowId != null) {
-      await chrome.windows.update(offerWindowId, { focused: true });
-      return;
+    if (offerTabId != null) {
+      const tab = await chrome.tabs.get(offerTabId).catch(() => null);
+      if (tab) {
+        await chrome.tabs.update(offerTabId, { active: true });
+        if (tab.windowId != null) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+        return;
+      }
+      offerTabId = null;
     }
-    const win = await chrome.windows.create({ url: chrome.runtime.getURL("popup.html"), type: "popup", width: OFFER_W, height: OFFER_H });
-    offerWindowId = win ? win.id : null;
+    const tab = await chrome.tabs.create({ url: chrome.runtime.getURL("popup.html") });
+    offerTabId = tab ? tab.id : null;
   } catch (e) {
     log("openLoginOffer failed: " + (e && e.message ? e.message : e));
   }
 }
 
-chrome.windows.onRemoved.addListener((windowId) => {
-  if (windowId === offerWindowId) offerWindowId = null;
+chrome.tabs.onRemoved.addListener((tabId) => {
+  if (tabId === offerTabId) offerTabId = null;
 });
 
-/* Закрыть окно входа, как только в хранилище легла свежая auth_token для origin'а. */
+/* Закрыть вкладку входа, как только в хранилище легла свежая auth_token для origin'а. */
 chrome.cookies.onChanged.addListener((change) => {
   if (!change.cookie || change.cookie.name !== COOKIE_NAME) return;
   if (change.removed || !change.cookie.value) return;
@@ -180,8 +183,8 @@ chrome.cookies.onChanged.addListener((change) => {
     const host = new URL(normalizeBaseUrl(baseUrl)).hostname;
     const d = (change.cookie.domain || "").replace(/^\./, "");
     if (d === host || d.endsWith("." + host)) {
-      log("fresh auth_token detected → closing login offer");
-      if (offerWindowId != null) chrome.windows.remove(offerWindowId).catch(() => {}).finally(() => { offerWindowId = null; });
+      log("fresh auth_token detected → closing login tab");
+      if (offerTabId != null) chrome.tabs.remove(offerTabId).catch(() => {}).finally(() => { offerTabId = null; });
       fetchProfileSettings();
     }
   }).catch(() => {});

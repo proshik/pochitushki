@@ -560,7 +560,7 @@ GET         /api/v1/posts?labelId=&offset=
 - [x] `extension/` — Manifest V3, v0.2.0: клик по иконке = `POST /api/v1/posts` текущей
       страницы (без popup'а); контекстные меню (страница/ссылка); шорткат
       `Ctrl/Cmd+Shift+S`; фидбек бейджем на иконке (✓ / ! / 🔑) + уведомление
-- [x] Окно входа: при отсутствии сессии открывается маленький попап с кнопкой
+- [x] Вкладка входа: при отсутствии сессии открывается отдельная вкладка с кнопкой
       «Сбросить сессию и войти…» (удаляет `auth_token`-куки origin'а через
       `chrome.cookies.remove` и открывает `/login`); закрывается само, когда свежая
       кука легла (`chrome.cookies.onChanged`)
@@ -579,8 +579,8 @@ GET         /api/v1/posts?labelId=&offset=
   commands, notifications` + `host_permissions http(s)://*/*` (адрес приложения
   настраивается пользователем); `options_ui`
 - `extension/background.js` — service worker: cookie через `chrome.cookies.get`,
-  POST с `Cookie` **и** `X-Auth-Token`, бейдж, окно входа, автозакрытие по куке
-- `extension/options.html/js`, `extension/popup.html/js` — настройки и окно входа
+  POST с `Cookie` **и** `X-Auth-Token`, бейдж, вкладка входа, автозакрытие по куке
+- `extension/options.html/js`, `extension/popup.html/js` — настройки и вкладка входа
 - `extension/i18n.js` — словарь ru/en, язык из профиля
 - `src/main/kotlin/…/configuration/CsrfOriginFilter.kt` — `isExtensionOrigin()`
 - `src/main/kotlin/…/configuration/JwtAuthInterceptor.kt` — fallback `X-Auth-Token`
