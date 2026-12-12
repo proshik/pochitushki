@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Pochitushki — сохранить на потом",
   "short_name": "Pochitushki",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "description": "Сохраняет текущую страницу (или ссылку) в read-it-later сервис Pochitushki. Использует ту же аутентификацию, что и веб-приложение — cookie auth_token.",
   "permissions": ["cookies", "tabs", "contextMenus", "storage", "commands", "notifications"],
   "host_permissions": ["http://*/*", "https://*/*"],

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <rect width="32" height="32" rx="8" fill="#C0622A"/>
+  <!-- П: thin top bar + thick verticals, width=11 centered -->
+  <!-- Top bar -->
+  <rect x="10.5" y="8.5" width="11"  height="2"    fill="white"/>
+  <!-- Left pillar -->
+  <rect x="10.5" y="8.5" width="3"   height="15"   fill="white"/>
+  <!-- Right pillar -->
+  <rect x="18.5" y="8.5" width="3"   height="15"   fill="white"/>
+</svg>

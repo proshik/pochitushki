@@ -11,6 +11,7 @@ const $ = (id) => document.getElementById(id);
 const loginBtn = $("loginBtn");
 const optionsBtn = $("optionsBtn");
 const themeBtn = $("themeBtn");
+const settingsBtn = $("settingsBtn");
 const statusEl = $("status");
 const hintEl = $("hint");
 
@@ -56,6 +57,7 @@ function setStatus(kind, text) {
 function applyLang() {
   loginBtn.textContent = t(lang, "resetLogin");
   optionsBtn.textContent = t(lang, "openSettings");
+  settingsBtn.title = t(lang, "settingsTitle");
   currentTheme().then(themeButtonFace);
 }
 
@@ -136,6 +138,8 @@ loginBtn.addEventListener("click", async () => {
 });
 
 optionsBtn.addEventListener("click", () => chrome.runtime.openOptionsPage());
+
+settingsBtn.addEventListener("click", () => chrome.runtime.openOptionsPage());
 
 themeBtn.addEventListener("click", cycleTheme);
 
