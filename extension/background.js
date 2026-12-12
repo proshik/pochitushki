@@ -190,22 +190,25 @@ chrome.cookies.onChanged.addListener((change) => {
   }).catch(() => {});
 });
 
-/* Единый сценарий сохранения для иконки, контекстного меню и шортката. */
-async function saveAndReport(url, source) {
+/* Единый сценарий сохранения для иконки/контекстного меню/шортката/попапа.
+   opts.notify=false — попап сам показывает результат; opts.offer=false — не
+   открывать вкладку входа (попап показывает кнопку «Сбросить сессию и войти…»). */
+async function saveAndReport(url, source, opts) {
+  const o = opts || { notify: true, offer: true };
   const baseUrl = await getBaseUrl();
   const lang = await uiLang();
   if (!url || !/^https?:\/\//i.test(url)) {
     badge("!", "#c0392b", 6, t(lang, "cannotSave"));
-    notify({ title: "Pochitushki", message: t(lang, "cannotSave") });
-    return;
+    if (o.notify) notify({ title: "Pochitushki", message: t(lang, "cannotSave") });
+    return { ok: false, status: 0, detail: "cannot_save" };
   }
   const result = await saveUrl(url, baseUrl);
   log(source + " save -> " + JSON.stringify(result));
   const needLogin = !result.ok && (result.detail === "not_logged_in" || result.detail === "unauthorized");
   if (needLogin) {
     badge("🔑", "#c0392b", 8, await describe({ ok: false, status: 401, detail: "not_logged_in" }).then((d) => d.title));
-    await openLoginOffer(); // «сразу попап, предлагающий залогиниться»
-    return;
+    if (o.offer) await openLoginOffer(); // «сразу попап, предлагающий залогиниться»
+    return result;
   }
   const d = await describe(result);
   if (result.ok) {
@@ -214,10 +217,13 @@ async function saveAndReport(url, source) {
   } else {
     badge("!", "#c0392b", 6, d.title);
   }
-  notify(d);
+  if (o.notify) notify(d);
+  return result;
 }
 
-/* Клик по иконке = мгновенно сохранить текущую страницу. */
+/* Клик по иконке теперь открывает попап (default_popup в манифесте) — автосохранение
+   делает сам попап через сообщение saveActiveTab. Слушатель ниже сработал бы только
+   без default_popup; оставлен как «тихий» резерв на будущее. */
 chrome.action.onClicked.addListener((tab) => {
   saveAndReport(tab && tab.url ? tab.url : null, "action");
 });
@@ -243,12 +249,19 @@ chrome.commands.onCommand.addListener((command) => {
   });
 });
 
-/* ── Messages from offer window / options page ── */
+/* ── Messages from offer window / options page / action popup ── */
 function sendSafe(sendResponse, value) {
   try { sendResponse(value); } catch (e) { log("sendResponse failed: " + (e && e.message ? e.message : e)); }
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.type === "saveActiveTab") { // попап: сохранить активную вкладку, без уведомлений
+    chrome.tabs.query({ active: true, lastFocusedWindow: true })
+      .then(([tab]) => saveAndReport(tab && tab.url ? tab.url : null, "popup", { notify: false, offer: false }))
+      .then((r) => sendSafe(sendResponse, r))
+      .catch((e) => sendSafe(sendResponse, { ok: false, status: 0, detail: "internal_error:" + (e && e.message ? e.message : e) }));
+    return true;
+  }
   if (message.type === "save") { // на случай внешних вызовов; UI больше не шлёт
     getBaseUrl()
       .then((baseUrl) => saveUrl(message.url, baseUrl))
