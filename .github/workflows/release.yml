@@ -20,6 +20,8 @@ permissions:
 jobs:
   tag:
     runs-on: ubuntu-latest
+    outputs:
+      next: ${{ steps.ver.outputs.next }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -79,3 +81,35 @@ jobs:
           NEXT: ${{ steps.ver.outputs.next }}
         run: |
           gh workflow run build.yml --ref "$NEXT"
+
+  # ZIP расширения прикладывается к каждому релизу: версия в манифесте
+  # проставляется по тегу, чтобы совпадала с версией приложения.
+  extension-zip:
+    needs: tag
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.tag.outputs.next }}
+
+      - name: Set extension version to the release tag
+        env:
+          NEXT: ${{ needs.tag.outputs.next }}
+        run: |
+          jq --arg v "${NEXT#v}" '.version = $v' extension/manifest.json > /tmp/manifest.json
+          mv /tmp/manifest.json extension/manifest.json
+
+      - name: Package extension ZIP
+        env:
+          NEXT: ${{ needs.tag.outputs.next }}
+        run: |
+          mkdir -p dist
+          (cd extension && zip -r -X "$OLDPWD/dist/pochitushki-extension-${NEXT}.zip" . -x '.*')
+          unzip -l "dist/pochitushki-extension-${NEXT}.zip"
+
+      - name: Attach ZIP to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEXT: ${{ needs.tag.outputs.next }}
+        run: |
+          gh release upload "$NEXT" "dist/pochitushki-extension-${NEXT}.zip" --clobber
