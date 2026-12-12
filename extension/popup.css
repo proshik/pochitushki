@@ -1,4 +1,6 @@
+/* Светлая/тёмная тема — по системной настройке (prefers-color-scheme). */
 :root {
+  color-scheme: light dark;
   --bg: #f6f6f9;
   --card: #ffffff;
   --text: #1c1c24;
@@ -6,9 +8,24 @@
   --line: #e4e4ec;
   --accent: #2f6fed;
   --accent-dark: #2458c7;
-  --error: #c0392b;
-  --ok: #1d8a4e;
-  --radius: 8px;
+  --ok-bg: #e6f6ec;   --ok: #147a44;
+  --err-bg: #fdecea;  --err: #c0392b;
+  --pend-bg: #eef3fc; --pend: #2458c7;
+  --radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17181d;
+    --card: #1f2128;
+    --text: #e8e9ee;
+    --muted: #9a9daf;
+    --line: #2c2f3a;
+    --accent: #6f9bff;
+    --accent-dark: #8fb0ff;
+    --ok-bg: #17301f;  --ok: #6fd99a;
+    --err-bg: #38222a; --err: #ff9d94;
+    --pend-bg: #1b2740; --pend: #8fb0ff;
+  }
 }
 
 * { box-sizing: border-box; }
@@ -20,6 +37,7 @@ body {
   font-size: 13px;
   color: var(--text);
   background: var(--bg);
+  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
 /* Страница настроек открывается полноценной вкладкой (open_in_tab) — шире и по центру. */
@@ -37,12 +55,13 @@ body.options button { margin: 0 0 10px; }
   display: flex;
   align-items: baseline;
   gap: 8px;
-  padding: 12px 14px 8px;
+  padding: 13px 16px 10px;
+  border-bottom: 1px solid var(--line);
 }
 .logo { font-weight: 700; letter-spacing: 0.2px; }
-.tag { color: var(--muted); font-size: 12px; }
+.tag { color: var(--muted); font-size: 12px; margin-left: auto; }
 
-.field { display: block; padding: 6px 14px; }
+.field { display: block; padding: 8px 16px 2px; }
 .field-label {
   display: block;
   color: var(--muted);
@@ -61,16 +80,41 @@ input[type="text"] {
 }
 input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 
+/* Статус — карточка с иконкой и мягкой анимацией появления. */
 .status {
-  margin: 4px 14px 0;
-  padding: 8px 10px;
+  margin: 12px 16px 4px;
+  padding: 10px 12px;
   border-radius: var(--radius);
-  font-size: 12px;
-  line-height: 1.35;
+  font-size: 13px;
+  line-height: 1.4;
+  animation: rise 0.22s ease;
 }
-.status.ok { background: #e6f6ec; color: var(--ok); }
-.status.err { background: #fdecea; color: var(--error); }
-.status.pending { background: #eef3fc; color: var(--accent-dark); }
+.status::before { font-weight: 700; margin-right: 7px; }
+.status.ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+  font-weight: 600;
+}
+.status.ok::before { content: "✓"; }
+.status.err { background: var(--err-bg); color: var(--err); }
+.status.err::before { content: "⚠"; }
+.status.pending { background: var(--pend-bg); color: var(--pend); }
+.status.pending::after {
+  content: "";
+  float: right;
+  width: 12px;
+  height: 12px;
+  margin-top: 2px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes rise {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
 
 button {
   cursor: pointer;
@@ -79,13 +123,14 @@ button {
   font-size: 13px;
   font-weight: 600;
   padding: 9px 14px;
-  margin: 0 14px 10px;
+  margin: 0 16px 10px;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
 }
 .primary {
   background: var(--accent);
   color: #fff;
 }
-.primary:hover { background: var(--accent-dark); }
+.primary:hover { filter: brightness(1.08); }
 .primary:disabled { opacity: 0.55; cursor: wait; }
 .secondary {
   background: var(--card);
@@ -94,7 +139,7 @@ button {
 }
 .secondary:hover { background: var(--line); }
 
-.settings { padding: 4px 14px 12px; }
+.settings { padding: 4px 16px 12px; }
 summary {
   cursor: pointer;
   color: var(--muted);
@@ -104,8 +149,8 @@ summary {
 .hint {
   color: var(--muted);
   font-size: 11px;
-  line-height: 1.4;
-  margin: 8px 0 0;
+  line-height: 1.45;
+  margin: 10px 16px 14px;
 }
 .hint code {
   background: var(--line);

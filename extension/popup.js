@@ -49,10 +49,10 @@ async function autoSave() {
   if (r.origin) $("originTag").textContent = r.origin;
 
   if (r.ok) {
-    setStatus("ok", "✓ " + t(lang, "savedMsg"));
+    setStatus("ok", t(lang, "savedMsg"));
     loginBtn.hidden = true;
     closed = true;
-    closeSoon(1400); // успех — попап закрывается сам
+    closeSoon(3000); // успех — попап закрывается сам
     return;
   }
 
