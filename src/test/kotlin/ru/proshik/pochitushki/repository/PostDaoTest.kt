@@ -3,12 +3,15 @@ package ru.proshik.pochitushki.repository
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.JdbcTemplate
 import ru.proshik.pochitushki.BaseIntegrationTest
 import ru.proshik.pochitushki.model.FeedSort
@@ -24,12 +27,19 @@ class PostDaoTest : BaseIntegrationTest() {
     private lateinit var jdbcTemplate: JdbcTemplate
 
     private var userId: Long = 0L
+    private var userId2: Long = 0L
 
     @BeforeEach
     fun setUp() {
         userId = jdbcTemplate.queryForObject(
             """INSERT INTO users(telegram_id, username, first_name, last_name, settings)
                VALUES (999, 'testuser', 'Test', 'User', '{"languageCode":"en","tgFeedEntriesNumber":3}'::jsonb)
+               RETURNING id""",
+            Long::class.java
+        )!!
+        userId2 = jdbcTemplate.queryForObject(
+            """INSERT INTO users(telegram_id, username, first_name, last_name, settings)
+               VALUES (997, 'testuser2', 'Test2', 'User2', '{"languageCode":"en","tgFeedEntriesNumber":3}'::jsonb)
                RETURNING id""",
             Long::class.java
         )!!
@@ -55,6 +65,23 @@ class PostDaoTest : BaseIntegrationTest() {
         assertFalse(post!!.isFavorite)
         assertEquals("Test Title", post.title)
         assertEquals("https://example.com", post.url)
+    }
+
+    @Test
+    fun `addPost refuses the same url for the same user (POCH-002 unique index)`() {
+        postDao.addPost(PostStoreData("First", "https://dup.com/page", userId))
+
+        assertThrows(DataIntegrityViolationException::class.java) {
+            postDao.addPost(PostStoreData("Second", "https://dup.com/page", userId))
+        }
+    }
+
+    @Test
+    fun `addPost allows the same url for a different user`() {
+        val mine = postDao.addPost(PostStoreData("Mine", "https://shared.com/page", userId))
+        val theirs = postDao.addPost(PostStoreData("Theirs", "https://shared.com/page", userId2))
+
+        assertNotEquals(mine, theirs)
     }
 
     @Test

@@ -5,6 +5,7 @@ import java.net.URL
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.slf4j.LoggerFactory
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import ru.proshik.pochitushki.model.FeedSort
@@ -21,6 +22,12 @@ import ru.proshik.pochitushki.repository.PostDao
  */
 class ConcurrentPostMoveException(postId: Long) : RuntimeException("Post $postId was moved concurrently")
 
+/**
+ * Результат сохранения ссылки (POCH-002): `alreadySaved` — ссылка уже была
+ * непрочитанной, вставки не было, `postId` — id существующей строки.
+ */
+data class AddPostResult(val postId: Long, val title: String?, val alreadySaved: Boolean)
+
 @Service
 class PostService(
     private val postDao: PostDao,
@@ -30,19 +37,45 @@ class PostService(
 
     private val logger = LoggerFactory.getLogger(javaClass)
 
-    fun addPost(url: URL, userId: Long): Pair<Long, String?> {
+    fun addPost(url: URL, userId: Long): AddPostResult {
         logger.debug("User {} adding post: {}", userId, url)
 
         val urlString = url.toString()
         // SSRF guard: refuse to store/fetch URLs that target internal/non-public addresses.
         urlSecurityValidator.validate(urlString)
+
+        // POCH-002: ссылка без фрагмента и хвостовых слэшей уже непрочитанной? Возвращаем
+        // её как есть — вставки и повторного fetch страницы не будет. Архивная копия
+        // не мешает: сохранение создаёт новый непрочитанный пост, история остаётся.
+        postDao.findPostIdByDedupeKey(userId, dedupeKey(urlString))?.let { existingId ->
+            logger.debug("User {}: post already saved (id={})", userId, existingId)
+            return AddPostResult(existingId, null, alreadySaved = true)
+        }
+
         val meta = loadPageMeta(urlString)
 
         val postStoreData = PostStoreData(meta.title, urlString, userId, ogImageUrl = meta.ogImage)
 
-        val addedPostId = postDao.addPost(postStoreData)
+        // Гонка (POCH-002): конкурентный запрос вставил первым — уникальный индекс
+        // отклонил вставку, возвращаем существующую строку как «уже сохранено».
+        val addedPostId = try {
+            postDao.addPost(postStoreData)
+        } catch (e: DataIntegrityViolationException) {
+            val existingId = postDao.findPostIdByDedupeKey(userId, dedupeKey(urlString))
+                ?: error("addPost: unique index hit but no existing row (key=${dedupeKey(urlString)})")
+            logger.debug("User {}: lost insert race, existing id={}", userId, existingId)
+            return AddPostResult(existingId, null, alreadySaved = true)
+        }
 
-        return Pair(addedPostId, meta.title)
+        return AddPostResult(addedPostId, meta.title, alreadySaved = false)
+    }
+
+    companion object {
+        /**
+         * Ключ дедупликации (POCH-002): URL без фрагмента и хвостовых слэшей.
+         * Должен совпадать с выражением уникального индекса в миграции 10.
+         */
+        fun dedupeKey(url: String): String = url.substringBefore("#").trimEnd('/')
     }
 
     fun getPosts(

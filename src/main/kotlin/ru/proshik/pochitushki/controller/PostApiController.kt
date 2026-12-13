@@ -4,6 +4,7 @@ import java.io.IOException
 import java.net.MalformedURLException
 import java.net.URL
 import java.util.Locale
+import jakarta.servlet.http.HttpServletResponse
 import org.jsoup.Jsoup
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -158,7 +159,8 @@ class PostApiController(
         @CookieValue(value = "pochitushki-view", required = false) viewCookie: String?,
         @RequestAttribute(JwtAuthInterceptor.SHOW_OG_COVERS) showOgCovers: Boolean,
         locale: Locale,
-        model: Model
+        model: Model,
+        response: HttpServletResponse,
     ): String {
         // Each save makes the server fetch a URL the caller chose, so it is budgeted: otherwise
         // one account is a traffic amplifier pointed at someone else's host, and a loop of
@@ -177,12 +179,17 @@ class PostApiController(
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid URL")
         }
         val post = try {
-            val (postId, _) = try {
+            val result = try {
                 postService.addPost(parsedUrl, userId)
             } catch (e: SsrfValidationException) {
                 throw ResponseStatusException(HttpStatus.BAD_REQUEST, "URL not allowed")
             }
-            postService.getPost(postId, userId, PostType.UNREAD)
+            // POCH-002: ссылка уже была непрочитанной — отдаём существующую карточку
+            // и помечаем ответ, чтобы клиенты (расширение) показали «уже сохранено».
+            if (result.alreadySaved) {
+                response.setHeader("X-Already-Saved", "1")
+            }
+            postService.getPost(result.postId, userId, PostType.UNREAD)
                 ?: throw ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Post not found after insert")
         } catch (e: Exception) {
             // The same failure as in the bot: the user's link is not saved. A refused URL is not one.

@@ -168,7 +168,7 @@ class TelegramService(
         if (storedPost.isEmpty()) {
             logger.debug("post not found: chatId={}, url={}", chatId, url)
 
-            val (storedPostId, _) = try {
+            val savedPost = try {
                 postService.addPost(url, user.id)
             } catch (e: SsrfValidationException) {
                 logger.debug("blocked SSRF url from bot: chatId={}, url={}", chatId, url)
@@ -180,12 +180,13 @@ class TelegramService(
                 return
             }
 
-            val saved = postService.getPost(storedPostId, user.id, PostType.UNREAD) ?: run {
-                logger.warn("addPost: just saved post {} not found", storedPostId)
+            val saved = postService.getPost(savedPost.postId, user.id, PostType.UNREAD) ?: run {
+                logger.warn("addPost: just saved post {} not found", savedPost.postId)
                 metrics.operationFailed(AppMetrics.Operation.SAVE_POST)
                 return
             }
-            postCardService.sendSaved(chatId, saved, alreadySaved = false, replyTo = messageId)
+            // POCH-002: гонка — вставку выиграл конкурент, ссылка уже была непрочитанной.
+            postCardService.sendSaved(chatId, saved, alreadySaved = savedPost.alreadySaved, replyTo = messageId)
         } else {
             logger.debug("post already added: chatId={}, url={}", chatId, url)
 

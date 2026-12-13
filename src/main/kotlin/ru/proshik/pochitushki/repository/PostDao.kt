@@ -211,6 +211,26 @@ class PostDao(private val namedParameterJdbcTemplate: NamedParameterJdbcTemplate
             ?: error("addPost: INSERT did not return an id")
     }
 
+    /**
+     * id самой старой непрочитанной строки пользователя с тем же ключом
+     * дедупликации (POCH-002) или null, если такой нет.
+     */
+    fun findPostIdByDedupeKey(userId: Long, dedupeKey: String): Long? {
+        val sql = """
+            SELECT id FROM post
+            WHERE user_id = :user_id
+              AND regexp_replace(regexp_replace(url, '#.*$', ''), '/+$', '') = :key
+            ORDER BY id
+            LIMIT 1
+        """.trimIndent()
+
+        return namedParameterJdbcTemplate.query(
+            sql,
+            MapSqlParameterSource().addValue("user_id", userId).addValue("key", dedupeKey),
+            { rs, _ -> rs.getLong("id") },
+        ).firstOrNull()
+    }
+
     fun addPosts(posts: List<PostStoreDataWithId>, postType: PostType) {
         val tableName = when (postType) {
             PostType.UNREAD, PostType.FAVORITES -> "post"

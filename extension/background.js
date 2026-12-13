@@ -105,7 +105,10 @@ async function saveUrl(url, baseUrl) {
     log("network error: " + (e && e.message ? e.message : e));
     return { ok: false, status: 0, detail: "network:" + (e && e.message ? e.message : String(e)), origin };
   }
-  if (response.ok) return { ok: true, status: response.status, detail: "saved", origin };
+  if (response.ok) {
+    const alreadySaved = response.headers.get("X-Already-Saved") === "1";
+    return { ok: true, status: response.status, detail: alreadySaved ? "already_saved" : "saved", origin };
+  }
   if (response.status === 401 || response.status === 403) return { ok: false, status: response.status, detail: "unauthorized", origin };
   if (response.status === 429) return { ok: false, status: response.status, detail: "rate_limited", origin };
   return { ok: false, status: response.status, detail: "http:" + response.status, origin };
