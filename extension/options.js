@@ -3,6 +3,11 @@
 
 const DEFAULT_BASE_URL = "https://pochitushki.proshik.com";
 const $ = (id) => document.getElementById(id);
+
+async function send(msg) {
+  try { return await chrome.runtime.sendMessage(msg); } catch (e) { return null; }
+}
+
 const baseUrlInput = $("baseUrl");
 const saveBtn = $("saveSettings");
 const loginBtn = $("loginBtn");
@@ -39,8 +44,18 @@ async function persist() {
   const lang = await uiLang();
   const value = baseUrlInput.value.trim() || DEFAULT_BASE_URL;
   await chrome.storage.sync.set({ baseUrl: value });
-  setStatus("ok", t(lang, "settingsSaved"));
-  setTimeout(() => { statusEl.hidden = true; }, 1800);
+  /* Доступ к (новому) origin'у запрашиваем сразу — клик по кнопке даёт жест. */
+  let permNote = "";
+  try {
+    const pattern = new URL(value).origin + "/*";
+    const granted = await chrome.permissions.request({ origins: [pattern] });
+    permNote = granted ? " · " + t(lang, "permGranted") : " · " + t(lang, "permDenied");
+  } catch (e) {
+    permNote = " · " + t(lang, "permDenied");
+  }
+  const ok = permNote.includes(t(lang, "permGranted"));
+  setStatus(ok ? "ok" : "err", t(lang, "settingsSaved") + permNote);
+  setTimeout(() => { statusEl.hidden = true; }, 3000);
 }
 
 /* Тема: system | light | dark — применяется мгновенно (data-theme на <html>). */
@@ -69,15 +84,18 @@ loginBtn.addEventListener("click", async () => {
   const lang = await uiLang();
   loginBtn.disabled = true;
   setStatus("pending", t(lang, "resetOpening"));
-  try {
-    await chrome.runtime.sendMessage({ type: "resetLogin" });
-    await chrome.runtime.sendMessage({ type: "openLogin" });
-    setStatus("ok", t(lang, "resetDone"));
-  } catch (e) {
-    setStatus("err", t(lang, "failed") + (e && e.message ? e.message : e));
-  } finally {
-    loginBtn.disabled = false;
+  let reset = await send({ type: "resetLogin" });
+  if (reset && reset.detail === "no_permission") {
+    try {
+      const pattern = new URL(baseUrlInput.value.trim() || DEFAULT_BASE_URL).origin + "/*";
+      await chrome.permissions.request({ origins: [pattern] });
+      reset = await send({ type: "resetLogin" });
+    } catch (e) { /* жест уже есть */ }
   }
+  await send({ type: "openLogin" });
+  setStatus("ok", t(lang, "resetDone"));
+  loginBtn.hidden = true;
+  loginBtn.disabled = false;
 });
 
 saveBtn.addEventListener("click", persist);

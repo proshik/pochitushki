@@ -46,6 +46,7 @@ async function readAuthToken(baseUrl) {
   const origin = normalizeBaseUrl(baseUrl);
   try {
     if (!chrome.cookies || !chrome.cookies.get) { log("cookies API unavailable"); return null; }
+    if (!(await hasOriginPermission(baseUrl))) return null;
     const cookie = await chrome.cookies.get({ url: origin, name: COOKIE_NAME });
     log(cookie ? "cookie found for " + origin : "cookie missing on " + origin);
     return cookie ? cookie.value : null;
@@ -55,9 +56,30 @@ async function readAuthToken(baseUrl) {
   }
 }
 
+/** Разрешён ли доступ к origin'у приложения (optional_host_permissions). */
+async function hasOriginPermission(baseUrl) {
+  const origin = normalizeBaseUrl(baseUrl);
+  let pattern;
+  try { pattern = new URL(origin).origin + "/*"; } catch (e) { return false; }
+  try {
+    if (!chrome.permissions || !chrome.permissions.contains) return false;
+    return await chrome.permissions.contains({ origins: [pattern] });
+  } catch (e) {
+    log("permissions.contains failed: " + (e && e.message ? e.message : e));
+    return false;
+  }
+}
+
+/* Запрос доступа (permissions.request) из фона не работает — нужен жест
+   пользователя в видимом UI: попап и настройки зовут API напрямую. */
+
 /** Save a url. Returns {ok, status, detail, origin} — never throws. */
 async function saveUrl(url, baseUrl) {
   const origin = normalizeBaseUrl(baseUrl);
+  if (!(await hasOriginPermission(baseUrl))) {
+    log("no host permission for " + origin + " → no_permission");
+    return { ok: false, status: 0, detail: "no_permission", origin };
+  }
   const token = await readAuthToken(baseUrl);
   if (!token) {
     log("no cookie for " + origin + " → not_logged_in");
@@ -273,11 +295,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     getBaseUrl()
       .then(async (baseUrl) => {
         const token = await readAuthToken(baseUrl);
-        sendSafe(sendResponse, { loggedIn: !!token, baseUrl: normalizeBaseUrl(baseUrl), lang: await uiLang() });
+        sendSafe(sendResponse, {
+          loggedIn: !!token,
+          baseUrl: normalizeBaseUrl(baseUrl),
+          lang: await uiLang(),
+          permission: await hasOriginPermission(baseUrl),
+        });
       })
-      .catch(() => sendSafe(sendResponse, { loggedIn: false, baseUrl: DEFAULT_BASE_URL, lang: "ru" }));
+      .catch(() => sendSafe(sendResponse, { loggedIn: false, baseUrl: DEFAULT_BASE_URL, lang: "ru", permission: false }));
     return true;
   }
+  /* requestOriginPermission через фон НЕ работает: permissions.request требует
+     жест пользователя в видимом UI-контексте — попап и настройки зовут
+     chrome.permissions.request напрямую. */
   if (message.type === "refreshProfile") {
     fetchProfileSettings()
       .then((data) => sendSafe(sendResponse, { ok: !!data, lang: data && data.languageCode }))
@@ -286,6 +316,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
   if (message.type === "resetLogin") {
     getBaseUrl().then(async (baseUrl) => {
+      if (!(await hasOriginPermission(baseUrl))) {
+        sendSafe(sendResponse, { ok: false, detail: "no_permission", origin: normalizeBaseUrl(baseUrl) });
+        return;
+      }
       const origin = normalizeBaseUrl(baseUrl);
       let hostname;
       try { hostname = new URL(origin).hostname.replace(/^www\./, ""); } catch (e) { hostname = origin; }

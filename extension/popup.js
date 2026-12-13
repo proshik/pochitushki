@@ -5,10 +5,15 @@
  *    shows the result in our design (✓ then auto-close; errors stay with buttons);
  *  - ?mode=login: login-only UI (used by the background when a context-menu/command
  *    save hits «no session»).
+ *
+ * The app origin is protected by optional_host_permissions: the popup asks the user
+ * to grant access to the configured domain on first use (permissions.request needs
+ * a user gesture, so the click on the button is the moment we ask).
  */
 
 const $ = (id) => document.getElementById(id);
 const loginBtn = $("loginBtn");
+const grantBtn = $("grantBtn");
 const optionsBtn = $("optionsBtn");
 const themeBtn = $("themeBtn");
 const settingsBtn = $("settingsBtn");
@@ -17,6 +22,8 @@ const hintEl = $("hint");
 
 let lang = "ru";
 let closed = false;
+let origin = "";
+let loggedIn = false;
 
 const THEME_ORDER = ["system", "light", "dark"];
 
@@ -54,11 +61,19 @@ function setStatus(kind, text) {
   statusEl.hidden = !text;
 }
 
+function show(el, on) { el.hidden = !on; }
+
 function applyLang() {
   loginBtn.textContent = t(lang, "resetLogin");
+  grantBtn.textContent = t(lang, "grantAccess");
   optionsBtn.textContent = t(lang, "openSettings");
   settingsBtn.title = t(lang, "settingsTitle");
+  hintEl.textContent = t(lang, "hintPopup");
   currentTheme().then(themeButtonFace);
+}
+
+function originDisplay(url) {
+  try { return new URL(url).hostname; } catch (e) { return url; }
 }
 
 function closeSoon(ms) {
@@ -75,19 +90,36 @@ async function send(msg) {
   }
 }
 
+/* Запрос доступа к origin'у — только из UI-контекста по жесту пользователя. */
+async function grantAccess() {
+  let pattern;
+  try { pattern = new URL(origin).origin + "/*"; } catch (e) { return false; }
+  try {
+    if (!chrome.permissions || !chrome.permissions.request) { setStatus("err", t(lang, "permDenied")); return false; }
+    return await chrome.permissions.request({ origins: [pattern] });
+  } catch (e) {
+    setStatus("err", t(lang, "permDenied"));
+    return false;
+  }
+}
+
 /* ── Default mode: auto-save the active tab ── */
 async function autoSave() {
   setStatus("pending", t(lang, "saving"));
   const result = await send({ type: "saveActiveTab" });
   const r = result || { ok: false, status: 0, detail: "no_response" };
-  if (r.origin) {
-    try { $("originTag").textContent = new URL(r.origin).hostname; }
-    catch (e) { $("originTag").textContent = r.origin; }
+  if (r.origin) $("originTag").textContent = originDisplay(r.origin);
+
+  if (r.detail === "no_permission") {
+    show(grantBtn, true);
+    setStatus("err", t(lang, "noPermissionHint"));
+    return;
   }
 
   if (r.ok) {
     setStatus("ok", t(lang, "savedMsg"));
-    loginBtn.hidden = true;
+    show(loginBtn, false);
+    show(optionsBtn, false);
     closed = true;
     closeSoon(3000); // успех — попап закрывается сам
     return;
@@ -95,19 +127,19 @@ async function autoSave() {
 
   const needLogin = r.detail === "not_logged_in" || r.detail === "unauthorized";
   if (needLogin) {
-    loginBtn.hidden = false;
-    optionsBtn.hidden = false;
+    show(loginBtn, true);
+    show(optionsBtn, true);
     setStatus("err", t(lang, "noSessionMsg"));
     return;
   }
 
-  const friendly = r.detail === "cannot_save" || r.detail === "no_tab"
+  const friendly = (r.detail === "cannot_save" || r.detail === "no_tab")
     ? t(lang, "cannotSave")
     : r.detail === "rate_limited"
       ? t(lang, "rateLimited")
       : t(lang, "networkError");
   setStatus("err", friendly + " (HTTP " + (r.status || 0) + ")");
-  optionsBtn.hidden = false;
+  show(optionsBtn, true);
 }
 
 /* ── Login mode: ?mode=login (opened from context-menu/command flows) ── */
@@ -115,55 +147,73 @@ async function loginMode() {
   const state = await send({ type: "checkAuth" });
   lang = (state && state.lang) || "ru";
   applyLang();
-  if (state && state.baseUrl) {
-    try { $("originTag").textContent = new URL(state.baseUrl).hostname; }
-    catch (e) { $("originTag").textContent = state.baseUrl; }
+  origin = (state && state.baseUrl) || origin;
+  $("originTag").textContent = originDisplay(origin);
+  loggedIn = !!(state && state.loggedIn);
+  if (!(state && state.permission)) {
+    show(grantBtn, true);
+    setStatus("err", t(lang, "noPermissionHint"));
+    return;
   }
-  if (state && state.loggedIn) {
+  if (loggedIn) {
     setStatus("ok", t(lang, "sessionActive"));
-    loginBtn.hidden = true;
+    show(loginBtn, false);
     closed = true;
     closeSoon(1800);
     return;
   }
-  loginBtn.hidden = false;
-  setStatus("pending", t(lang, "resetOpening"));
-  await send({ type: "resetLogin" });
-  await send({ type: "openLogin" });
-  setStatus("ok", t(lang, "resetDone"));
-  loginBtn.hidden = true;
+  await startLogin();
 }
 
-loginBtn.addEventListener("click", async () => {
-  loginBtn.disabled = true;
+async function startLogin() {
   setStatus("pending", t(lang, "resetOpening"));
-  await send({ type: "resetLogin" });
+  const reset = await send({ type: "resetLogin" });
+  if (reset && reset.detail === "no_permission") {
+    const granted = await grantAccess();
+    if (!granted) return;
+    return startLogin();
+  }
   await send({ type: "openLogin" });
   setStatus("ok", t(lang, "resetDone"));
-  loginBtn.hidden = true;
+  show(loginBtn, false);
+}
+
+grantBtn.addEventListener("click", async () => {
+  grantBtn.disabled = true;
+  setStatus("pending", t(lang, "grantOpening"));
+  const granted = await grantAccess();
+  grantBtn.disabled = false;
+  if (!granted) return;
+  show(grantBtn, false);
+  if (closed) return;
+  if (loggedIn) await autoSave();
+  else await startLogin();
 });
 
 optionsBtn.addEventListener("click", () => chrome.runtime.openOptionsPage());
-
-settingsBtn.addEventListener("click", () => chrome.runtime.openOptionsPage());
 
 themeBtn.addEventListener("click", cycleTheme);
 
 document.addEventListener("DOMContentLoaded", async () => {
   const mode = new URLSearchParams(location.search).get("mode");
-  if (mode === "login") return loginMode();
-
   const state = await send({ type: "checkAuth" });
   lang = (state && state.lang) || "ru";
   applyLang();
-  if (state && state.baseUrl) {
-    try { $("originTag").textContent = new URL(state.baseUrl).hostname; }
-    catch (e) { $("originTag").textContent = state.baseUrl; }
+  origin = (state && state.baseUrl) || origin;
+  $("originTag").textContent = originDisplay(origin);
+  loggedIn = !!(state && state.loggedIn);
+
+  if (mode === "login") return loginMode();
+
+  if (!(state && state.permission)) {
+    show(grantBtn, true);
+    setStatus("err", t(lang, "noPermissionHint"));
+    return;
   }
-  if (state && state.loggedIn) await autoSave();
-  else {
-    loginBtn.hidden = false;
-    optionsBtn.hidden = false;
+  if (!loggedIn) {
+    show(loginBtn, true);
     setStatus("err", t(lang, "noSessionMsg"));
+    return;
   }
+  await autoSave();
 });

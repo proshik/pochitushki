@@ -130,6 +130,9 @@ logging:
 jwt:
   # No default: the app must fail fast if JWT_SECRET is not provided (≥32 bytes, base64).
   secret: ${JWT_SECRET}
-  # Short-lived: a stolen/forgotten token (logout can't revoke a stateless JWT) stays valid
-  # for at most this long. The auth_token cookie max-age is derived from the same value.
-  ttl-days: 1
+  # Месяц: сессия переживает перерывы в использовании (личный сервис, один основной
+  # пользователь). Риск украденного токена ограничен как раньше: logout штампует
+  # users.tokens_valid_after и убивает все токены до него; ротация JWT_SECRET убивает
+  # все токены сразу. Cookie max-age выводится из того же значения — кука и токен
+  # протухают синхронно.
+  ttl-days: 30
