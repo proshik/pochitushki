@@ -3,7 +3,7 @@ id: POCH-001
 title: Опубликовать Chrome-расширение в Chrome Web Store
 kind: chore
 status: backlog
-priority: 2
+priority: 1
 component: extension
 depends_on: []
 touches:
