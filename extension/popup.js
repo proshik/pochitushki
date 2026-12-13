@@ -117,7 +117,10 @@ async function autoSave() {
   }
 
   if (r.ok) {
-    setStatus("ok", t(lang, "savedMsg"));
+    setStatus(
+      "ok",
+      "✓ " + (r.alreadySaved ? t(lang, "alreadySavedMsg") : t(lang, "savedMsg"))
+    );
     show(loginBtn, false);
     show(optionsBtn, false);
     closed = true;

@@ -17,3 +17,5 @@ databaseChangeLog:
       file: liquibase/scripts/8_fix_indexes.sql
   - include:
       file: liquibase/scripts/9_add_token_revocation.sql
+  - include:
+      file: liquibase/scripts/10_dedupe_and_unique_url.sql

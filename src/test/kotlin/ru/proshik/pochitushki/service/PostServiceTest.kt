@@ -190,6 +190,130 @@ class PostServiceTest : BaseIntegrationTest() {
     }
 
     @Test
+    fun `addPost returns the existing unread post for a duplicate url`() {
+        wireMockExternalUrl.stubFor(
+            get(urlEqualTo("/dup")).willReturn(
+                aResponse()
+                    .withStatus(200)
+                    .withHeader("Content-Type", "text/html; charset=utf-8")
+                    .withBody("<html><head><title>Dup</title></head><body></body></html>")
+            )
+        )
+
+        val url = URI.create("http://localhost:${wireMockExternalUrl.port()}/dup").toURL()
+        val first = postService.addPost(url, userId)
+        assertFalse(first.alreadySaved)
+
+        // Повтор — даже с фрагментом: страница заново не фетчится, возвращается существующая.
+        val repeatUrl = URI.create("http://localhost:${wireMockExternalUrl.port()}/dup#anchor").toURL()
+        val second = postService.addPost(repeatUrl, userId)
+
+        assertTrue(second.alreadySaved)
+        assertEquals(first.postId, second.postId)
+        // Заголовок не перечитывался — вернулось то, что уже в базе.
+        assertNull(second.title)
+        assertEquals(1, countPosts())
+    }
+
+    @Test
+    fun `addPost treats trailing slash and fragment variants as the same link`() {
+        wireMockExternalUrl.stubFor(
+            get(urlEqualTo("/same")).willReturn(
+                aResponse()
+                    .withStatus(200)
+                    .withHeader("Content-Type", "text/html; charset=utf-8")
+                    .withBody("<html><head><title>Same</title></head><body></body></html>")
+            )
+        )
+
+        val base = "http://localhost:${wireMockExternalUrl.port()}/same"
+        val first = postService.addPost(URI.create(base).toURL(), userId)
+        val withSlash = postService.addPost(URI.create("$base/").toURL(), userId)
+        val withFragment = postService.addPost(URI.create("$base#top").toURL(), userId)
+
+        assertFalse(first.alreadySaved)
+        assertTrue(withSlash.alreadySaved)
+        assertTrue(withFragment.alreadySaved)
+        assertEquals(first.postId, withSlash.postId)
+        assertEquals(first.postId, withFragment.postId)
+        assertEquals(1, countPosts())
+    }
+
+    @Test
+    fun `saving again after archiving creates a fresh unread post`() {
+        wireMockExternalUrl.stubFor(
+            get(urlEqualTo("/again")).willReturn(
+                aResponse()
+                    .withStatus(200)
+                    .withHeader("Content-Type", "text/html; charset=utf-8")
+                    .withBody("<html><head><title>Again</title></head><body></body></html>")
+            )
+        )
+
+        val url = URI.create("http://localhost:${wireMockExternalUrl.port()}/again").toURL()
+        val first = postService.addPost(url, userId)
+        val archivedId = postService.archivePost(first.postId, userId)
+        assertNotNull(archivedId)
+
+        val second = postService.addPost(url, userId)
+
+        // Архивная копия остаётся в истории; сохранение создаёт новый непрочитанный пост.
+        assertFalse(second.alreadySaved)
+        assertTrue(second.postId != first.postId)
+        assertEquals(1, countUnread())
+        assertEquals(1, countArchived())
+    }
+
+    @Test
+    fun `same url for another user saves its own row`() {
+        wireMockExternalUrl.stubFor(
+            get(urlEqualTo("/shared")).willReturn(
+                aResponse()
+                    .withStatus(200)
+                    .withHeader("Content-Type", "text/html; charset=utf-8")
+                    .withBody("<html><head><title>Shared</title></head><body></body></html>")
+            )
+        )
+
+        val otherUserId = jdbcTemplate.queryForObject(
+            """INSERT INTO users(telegram_id, username, first_name, settings)
+               VALUES (999, 'svcuser2', 'Svc2', '{"languageCode":"en"}'::jsonb)
+               RETURNING id""",
+            Long::class.java
+        )!!
+
+        val url = URI.create("http://localhost:${wireMockExternalUrl.port()}/shared").toURL()
+        val mine = postService.addPost(url, userId)
+        val theirs = postService.addPost(url, otherUserId)
+
+        assertFalse(mine.alreadySaved)
+        assertFalse(theirs.alreadySaved)
+        assertTrue(mine.postId != theirs.postId)
+        assertEquals(1, countPosts())
+        assertEquals(
+            1,
+            jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM post WHERE user_id = $otherUserId",
+                Int::class.java,
+            ) ?: 0
+        )
+    }
+
+    private fun countPosts(): Int =
+        jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM post WHERE user_id = $userId",
+            Int::class.java,
+        ) ?: 0
+
+    private fun countUnread(): Int = countPosts()
+
+    private fun countArchived(): Int =
+        jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM archive_post WHERE user_id = $userId",
+            Int::class.java,
+        ) ?: 0
+
+    @Test
     fun `getPosts returns posts ordered by creation desc`() {
         postDao.addPost(PostStoreData("First", "https://first.com", userId))
         Thread.sleep(10)
