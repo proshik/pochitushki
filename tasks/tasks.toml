@@ -1,0 +1,30 @@
+# tasks/tasks.toml — задачи pochitushki (формат taskmoor, format = 1;
+# см. spec/README.md в репозитории taskmoor). Неизвестные ключи — ошибка.
+
+format = 1
+
+[project]
+# id задачи — "<id_prefix>-<номер>", минимум три цифры: POCH-001.
+id_prefix = "POCH"
+main_branch = "master"
+
+# Компонент — поставляемая часть со своим правилом релиза. Задача называет один.
+#
+# rule = "tag"   — `done`, когда тег с `pattern` содержит merge-коммит задачи.
+# rule = "merge" — отдельно не поставляется; `done` сразу после `merged`.
+
+[components.app]
+paths = ["src/**", "build.gradle.kts", "gradle/**", "gradlew"]
+release = { rule = "tag", pattern = "v*" }
+
+[components.extension]
+paths = ["extension/**"]
+release = { rule = "tag", pattern = "v*" }
+
+[components.docs]
+paths = ["docs/**", "tasks/**", "README.md", "AGENTS.md", ".claude/**"]
+release = { rule = "merge" }
+
+[components.ci]
+paths = [".github/**", "deploy/**"]
+release = { rule = "merge" }
