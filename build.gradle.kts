@@ -62,7 +62,7 @@ dependencies {
     implementation("com.squareup.retrofit2:retrofit:2.12.0")
     // The bot's OkHttp client takes our interceptor (TelegramErrorInterceptor) — same pinning
     // reason as retrofit: compile against exactly what the bot resolves at runtime.
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:okhttp:5.5.1")
 
     implementation("org.apache.commons:commons-csv:1.14.1")
 
